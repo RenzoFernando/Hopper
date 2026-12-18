@@ -104,7 +104,7 @@ if (deploymentUrl) {
 
 await verifyBuildAt(appUrl, "Build de producción", 15);
 
-for (const path of ["/", "/space", "/admin", "/room/AB-1234", "/recover", "/share"]) {
+for (const path of ["/", "/space", "/admin", "/room/AB-1234", "/recover", "/share", "/privacidad", "/terminos"]) {
   const separator = path.includes("?") ? "&" : "?";
   const response = await request(`${appUrl}${path}${separator}build=${localVersion.buildId}`, { headers: { Accept: "text/html" } });
   if (response.status !== 200) throw new Error(`${path} respondió HTTP ${response.status}.`);

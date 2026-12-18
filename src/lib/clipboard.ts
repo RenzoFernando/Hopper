@@ -2,16 +2,26 @@ export async function copyTextToClipboard(value: string) {
   try {
     await navigator.clipboard.writeText(value);
   } catch {
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const textarea = document.createElement("textarea");
     textarea.value = value;
+    textarea.readOnly = true;
+    textarea.tabIndex = -1;
     textarea.style.position = "fixed";
+    textarea.style.inset = "0 auto auto 0";
+    textarea.style.width = "1px";
+    textarea.style.height = "1px";
     textarea.style.opacity = "0";
-    document.body.append(textarea);
+    const container = trigger?.closest("dialog[open]") ?? document.body;
+    container.append(textarea);
     try {
+      textarea.focus({ preventScroll: true });
       textarea.select();
+      textarea.setSelectionRange(0, value.length);
       if (!document.execCommand("copy")) throw new Error("No se pudo copiar al portapapeles.");
     } finally {
       textarea.remove();
+      trigger?.focus({ preventScroll: true });
     }
   }
 }

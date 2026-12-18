@@ -97,6 +97,7 @@ test("React conserva inicio móvil", async ({ page }) => {
 
 test("React conserva inicio escritorio", async ({ page }) => {
   await openModern(page, "/", 1440, 1000);
+  expect((await page.locator(".home-mark").boundingBox())!.width).toBeGreaterThan(82);
   await expect(page).toHaveScreenshot("home-desktop.png", { fullPage: true });
 });
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 test("las rutas limpias tienen fallback SPA al abrirse directamente", async ({ request }) => {
-  for (const path of ["/", "/space", "/admin", "/room/AB-1234", "/recover", "/share", "/reglas"]) {
+  for (const path of ["/", "/space", "/admin", "/room/AB-1234", "/recover", "/share", "/reglas", "/privacidad", "/terminos"]) {
     const response = await request.get(path, { headers: { Accept: "text/html" } });
     expect(response.status(), path).toBe(200);
     expect(await response.text(), path).toContain('id="root"');

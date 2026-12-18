@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { sessionStore } from "../api/client";
 import { roomsApi } from "../api/rooms";
-import { AppFooter } from "../components/layout/AppFooter";
+import { AppFooter, LegalLinks } from "../components/layout/AppFooter";
 import { AppHeader, LogoutIcon, ShareIcon } from "../components/layout/AppHeader";
 import { RoomCodeInput } from "../components/rooms/RoomCodeInput";
 import { RoomWorkspace } from "../components/rooms/RoomWorkspace";
@@ -35,10 +35,19 @@ export function RoomPage() {
   const activityPromise = useRef<Promise<unknown> | null>(null);
   const rulesDialog = useRef<HTMLDialogElement>(null);
   const [showRules, setShowRules] = useState(false);
+  const manualCodeRef = useRef<HTMLInputElement>(null);
+  const [manualCopyCode, setManualCopyCode] = useState("");
 
   useEffect(() => {
     if (showRules) rulesDialog.current?.showModal();
   }, [showRules]);
+
+  useEffect(() => {
+    if (manualCopyCode && manualCopyCode === code) {
+      manualCodeRef.current?.focus({ preventScroll: true });
+      manualCodeRef.current?.select();
+    }
+  }, [code, manualCopyCode]);
 
   const rememberedCode = useCallback((roomId: string) => sessionStore.getRoomCodes()[roomId]?.code || "", []);
   const leaveToHome = useCallback(() => {
@@ -166,6 +175,19 @@ export function RoomPage() {
     }
   };
 
+  const copyRoomCode = async () => {
+    try {
+      await copyTextToClipboard(code);
+      setManualCopyCode("");
+      toasts.showToast("Código copiado.", "success");
+    } catch {
+      setManualCopyCode(code);
+      manualCodeRef.current?.focus({ preventScroll: true });
+      manualCodeRef.current?.select();
+      toasts.showToast("El navegador no pudo copiar automáticamente. El código queda seleccionado para copiarlo.", "error");
+    }
+  };
+
   const active = Boolean(room);
   return <>
     <div className="app-shell">
@@ -176,16 +198,20 @@ export function RoomPage() {
           <div className="room-title"><h1 id="room-name">Sala {code || "pública"}</h1><p>Quien tenga el código puede ver y enviar contenido.</p></div>
           <span className="room-expiry" id="room-expiry"><ClockIcon />Cierra en {formatCountdown(room.expiresAt, now)}</span>
           <div className="page-actions">
-            {code && <button className="secondary-button" type="button" onClick={() => { void copyTextToClipboard(code).then(() => toasts.showToast("Código copiado.", "success"), () => toasts.showToast("No fue posible copiar el código.", "error")); }}><CopyIcon />Copiar código</button>}
+            {code && <button className="secondary-button" type="button" onClick={() => { void copyRoomCode(); }}><CopyIcon />Copiar código</button>}
             {code && <button className="secondary-button" type="button" id="share-room-button" onClick={() => { void shareRoom(); }}><ShareIcon />Compartir</button>}
             <button className="secondary-button" type="button" id="leave-room-button" onClick={leaveToHome}><LogoutIcon />Salir</button>
           </div>
+          {code && manualCopyCode === code && <label className="room-copy-fallback">Copia este código<input ref={manualCodeRef} value={code} readOnly onFocus={(event) => event.currentTarget.select()} /></label>}
         </header>} />
       </main>
       {!active && <ToastRegion toasts={toasts.toasts} />}
       {showRules && <dialog ref={rulesDialog} className="room-rules-dialog" aria-labelledby="room-rules-title" onClose={() => setShowRules(false)}>
         <header className="dialog-header"><h2 id="room-rules-title">Reglas de uso</h2><button type="button" className="secondary-button room-rules-back" autoFocus onClick={() => rulesDialog.current?.close()}><BackIcon />Volver a la sala</button></header>
-        <div className="room-rules-body"><RulesContent room={room ?? undefined} /></div>
+        <div className="room-rules-body" tabIndex={0} role="region" aria-label="Contenido de las reglas de uso">
+          <RulesContent room={room ?? undefined} />
+          <LegalLinks newTab />
+        </div>
       </dialog>}
     </div>
     <AppFooter />

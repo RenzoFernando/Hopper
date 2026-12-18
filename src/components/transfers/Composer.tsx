@@ -102,7 +102,7 @@ export function Composer(props: Props) {
         </div>
         {props.roomMode ? <span className="compose-room-ttl"><ClockIcon />Hasta {props.ttlMinutes} min</span> : <label className="ttl-field ttl-field-inline" htmlFor="ttl-select"><span>Expira en</span><select id="ttl-select" name="ttl" value={props.ttlMinutes} disabled={props.sending} onChange={(event) => props.onTtlChange(Number(event.target.value))}>{props.ttlOptions.map((minutes) => <option value={minutes} key={minutes}>{ttlLabel(minutes)}</option>)}</select></label>}
       </div>
-      {props.roomLimits && <p className="room-send-limits" aria-label="Límites de envío"><span>{formatBytes(props.maxFileBytes)} por archivo</span><span>{formatBytes(props.roomLimits.maxBytes)} en total</span><span>{props.roomLimits.maxItems} elementos entre todos</span></p>}
+      {props.roomLimits && <p className="room-send-limits" aria-label="Límites de envío"><span><strong>{formatBytes(props.maxFileBytes)}</strong> por archivo</span><span><strong>{formatBytes(props.roomLimits.maxBytes)}</strong> en total</span><span><strong>{props.roomLimits.maxItems}</strong> elementos entre todos</span></p>}
       {clipboardMessage && <p className="clipboard-message" role="status">{clipboardMessage}</p>}
       <div className="compose-panels">
         <section className="compose-panel compose-text" aria-label="Enviar texto" hidden={mode !== "text"}>
@@ -111,9 +111,9 @@ export function Composer(props: Props) {
           <div className="composer-actions">{pasteButton}<button className="primary-button send-button" id="send-button" type="button" title="Enviar texto" aria-label="Enviar texto" disabled={props.sending || !props.text.trim()} onClick={props.onSendText}><SendIcon /><span className="send-caption">{props.sending ? "Procesando…" : "Enviar texto"}</span></button></div>
         </section>
         <section className="compose-panel compose-files" aria-label="Enviar archivos" hidden={mode !== "files"}>
-          <div className={`drop-zone ${props.dragging ? "is-dragging" : ""} ${props.sending ? "is-disabled" : ""}`.trim()} id="drop-zone" onDragEnter={() => props.onDragging(true)} onDragLeave={() => props.onDragging(false)}>
+          <div className={`drop-zone ${props.roomMode ? "room-drop-zone" : ""} ${props.dragging ? "is-dragging" : ""} ${props.sending ? "is-disabled" : ""}`.trim()} id="drop-zone" onDragEnter={() => props.onDragging(true)} onDragLeave={() => props.onDragging(false)}>
             <input ref={inputRef} id="file-input" type="file" multiple hidden disabled={props.sending} onChange={(event) => { if (event.target.files?.length) props.onAddFiles(event.target.files); event.target.value = ""; }} />
-            <div className="drop-copy"><UploadIcon /><span><strong>Arrastra archivos aquí</strong><small id="drop-limit">Hasta {formatBytes(props.maxFileBytes)} por archivo</small></span></div>
+            <div className="drop-copy"><UploadIcon /><span><strong>Arrastra archivos aquí</strong>{!props.roomLimits && <small id="drop-limit">Hasta {formatBytes(props.maxFileBytes)} por archivo</small>}</span></div>
             <button type="button" className="secondary-button" disabled={props.sending} onClick={() => inputRef.current?.click()}><FolderIcon />Elegir archivos</button>
           </div>
           <TransferQueue entries={props.selectedFiles} onRemove={props.onRemove} onCancel={props.onCancel} onRetry={props.onRetry} />

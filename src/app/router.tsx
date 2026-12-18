@@ -11,6 +11,7 @@ const ShareTargetPage = lazy(() => import("../pages/ShareTargetPage").then(modul
 const SpacePage = lazy(() => import("../pages/SpacePage").then(module => ({ default: module.SpacePage })));
 const SuperPage = lazy(() => import("../pages/SuperPage").then(module => ({ default: module.SuperPage })));
 const RulesPage = lazy(() => import("../pages/RulesPage").then(module => ({ default: module.RulesPage })));
+const LegalPage = lazy(() => import("../pages/LegalPage").then(module => ({ default: module.LegalPage })));
 
 const PUBLIC_APP_URL = new URL(appConfig.publicAppUrl).origin;
 let homeSchemaContents: string | null = null;
@@ -105,6 +106,8 @@ export function AppRouter() {
     <Routes>
       <Route path="/" element={<PageFrame bodyClass="app-page" title="Transferir archivos y texto entre dispositivos | Hopper" description="Transfiere texto y archivos entre dispositivos con Hopper mediante un espacio privado con PIN o salas temporales con código y QR." indexable canonicalPath="/"><HomePage /></PageFrame>} />
       <Route path="/reglas" element={<PageFrame bodyClass="document-page" title="Reglas de uso | Hopper" description="Consulta cómo funcionan las salas públicas, el acceso privado y la caducidad de las transferencias."><Suspense fallback={null}><RulesPage /></Suspense></PageFrame>} />
+      <Route path="/privacidad" element={<PageFrame bodyClass="document-page" title="Aviso de privacidad | Hopper" description="Conoce cómo Hopper utiliza los datos de las transferencias y dónde presentar una solicitud de privacidad."><Suspense fallback={null}><LegalPage kind="privacy" /></Suspense></PageFrame>} />
+      <Route path="/terminos" element={<PageFrame bodyClass="document-page" title="Términos de uso | Hopper" description="Condiciones para utilizar Hopper y compartir contenido en salas temporales."><Suspense fallback={null}><LegalPage kind="terms" /></Suspense></PageFrame>} />
       <Route path="/space" element={<PageFrame bodyClass="app-page" title="Mi espacio privado para transferencias | Hopper" description="Espacio privado de Hopper para transferir temporalmente texto y archivos entre tus dispositivos."><Suspense fallback={null}><SpacePage /></Suspense></PageFrame>} />
       <Route path="/room/:code" element={<PageFrame bodyClass="app-page" title="Sala temporal para compartir archivos | Hopper" description="Sala temporal de Hopper para compartir texto y archivos mediante un código independiente."><Suspense fallback={null}><RoomPage /></Suspense></PageFrame>} />
       <Route path="/room" element={<PageFrame bodyClass="app-page" title="Entrar a una sala temporal | Hopper" description="Introduce un código de sala de Hopper para compartir temporalmente texto y archivos."><Suspense fallback={null}><RoomPage /></Suspense></PageFrame>} />

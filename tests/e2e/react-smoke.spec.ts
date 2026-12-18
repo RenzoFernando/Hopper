@@ -225,6 +225,9 @@ test("crear y entrar a una sala conserva el flujo legado", async ({ page }) => {
   await expect(limits).toContainText("512 MB en total");
   await expect(limits).toContainText("25 elementos entre todos");
   await expect(page.locator("#ttl-select")).toHaveCount(0);
+  await page.getByRole("button", { name: "Archivos", exact: true }).click();
+  await expect(page.getByText("256 MB por archivo", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Texto", exact: true }).click();
 
   await page.locator("#text-input").fill("Texto en sala");
   await page.getByRole("button", { name: "Reglas de uso" }).click();
@@ -232,11 +235,37 @@ test("crear y entrar a una sala conserva el flujo legado", async ({ page }) => {
   await expect(rules).toBeVisible();
   await expect(rules).toContainText("512 MB en total");
   await expect(rules).toContainText("caducidad fija de hasta 10 min");
+  await expect(rules.getByRole("link", { name: "Privacidad" })).toHaveAttribute("target", "_blank");
   await rules.getByRole("button", { name: "Volver a la sala" }).click();
   await expect(page).toHaveURL(/\/room\/AB-1234$/);
   await expect(page.locator("#text-input")).toHaveValue("Texto en sala");
   await page.locator("#send-button").click();
   await expect(page.locator("#item-list")).toContainText("Texto en sala");
+});
+
+test("el código sigue disponible si el navegador bloquea la copia", async ({ page }) => {
+  await installApiMock(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new DOMException("Clipboard denied", "NotAllowedError")) } });
+    document.execCommand = () => false;
+  });
+  await page.goto("/room/AB-1234");
+  await page.getByRole("button", { name: "Copiar código", exact: true }).click();
+  const fallback = page.getByRole("textbox", { name: "Copia este código" });
+  await expect(fallback).toHaveValue("AB-1234");
+  await expect(fallback).toBeFocused();
+  await expect.poll(() => fallback.evaluate((element: HTMLInputElement) => element.selectionEnd)).toBe(7);
+});
+
+test("Privacidad y Términos se abren desde la aplicación y enlazan el contacto", async ({ page }) => {
+  await installApiMock(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Privacidad", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Aviso de privacidad" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "renzofernando.md@gmail.com" }).first()).toHaveAttribute("href", "mailto:renzofernando.md@gmail.com");
+  await page.getByRole("link", { name: "Términos de uso", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Términos de uso", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Responsabilidad al compartir" })).toBeVisible();
 });
 
 test("Pegar inserta texto en el borrador y prepara imágenes sin publicarlas", async ({ page }) => {

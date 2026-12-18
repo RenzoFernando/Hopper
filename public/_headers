@@ -53,6 +53,12 @@
 /reglas
   X-Robots-Tag: noindex, nofollow
 
+/privacidad
+  X-Robots-Tag: noindex, nofollow
+
+/terminos
+  X-Robots-Tag: noindex, nofollow
+
 /404
   X-Robots-Tag: noindex, nofollow
 

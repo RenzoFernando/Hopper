@@ -52,7 +52,7 @@
 }
 
 .home-intro { align-self: center; }
-.home-mark { display: block; margin-bottom: 23px; border-radius: 12px; }
+.home-mark { display: block; width: clamp(72px, 6.2vw, 104px); height: auto; margin-bottom: 23px; border-radius: 20%; }
 .home-intro h1 {
   margin: 0;
   font-size: clamp(1.85rem, 3.1vw, 2.3rem);
@@ -145,8 +145,11 @@
 .composer-heading h2 { margin: 0; font-size: .94rem; font-weight: 640; }
 .composer-heading .ttl-field-inline, .compose-room-ttl { justify-self: end; }
 .compose-room-ttl { display: flex; align-items: center; gap: 6px; font-size: .78rem; white-space: nowrap; color: var(--text-soft); }
-.room-send-limits { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: .74rem; color: var(--text-soft); }
-.room-send-limits span { padding: 3px 6px; border-radius: 4px; background: var(--surface-subtle); }
+.room-send-limits { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 3px 0 8px; padding: 8px 10px; border-radius: 6px; background: var(--surface-subtle); font-size: .76rem; color: var(--text-soft); }
+.room-send-limits span { white-space: nowrap; }
+.room-send-limits strong { color: var(--text); font-weight: 590; }
+.room-copy-fallback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; color: var(--text-soft); font-size: .79rem; }
+.room-copy-fallback input { inline-size: 9ch; padding: 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); text-align: center; }
 .clipboard-message { margin: 0; color: var(--text-soft); font-size: .78rem; }
 .compose-modes { display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--surface-subtle); }
 .compose-modes button {
@@ -363,10 +366,26 @@
 .rule-row dd:last-child { margin-bottom: 0; }
 .rules-back { display: inline-flex; align-items: center; gap: 7px; color: var(--info); margin-top: 18px; font-size: .85rem; font-weight: 650; text-underline-offset: 3px; }
 .rules-back svg { width: 16px; height: 16px; }
-.room-rules-dialog { width: min(92vw, 850px); max-height: 87dvh; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
+.room-rules-dialog { width: min(calc(100vw - 28px), 850px); max-height: min(88dvh, 740px); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
+.room-rules-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .room-rules-dialog::backdrop { background: rgb(22 32 45 / 40%); }
-.room-rules-dialog .dialog-header { position: sticky; z-index: 1; top: 0; background: var(--surface); }
-.room-rules-body { padding: 0 clamp(12px, 4vw, 30px) 22px; }
+.room-rules-dialog .dialog-header { gap: 10px; border-bottom: 1px solid var(--border); }
+.room-rules-dialog .dialog-header h2 { margin: 0; font-size: clamp(1rem, 3.8vw, 1.38rem); }
+.room-rules-back { white-space: nowrap; }
+.room-rules-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; scrollbar-gutter: stable; margin: 8px 8px 8px 0; padding: 0 clamp(12px, 4vw, 30px) 16px; }
+.room-rules-body .rule-row:first-child { border-top: 0; }
+.legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.legal-links a, .legal-main a { color: var(--info); text-underline-offset: 3px; }
+.project-footer .legal-links { margin-top: 3px; }
+.room-rules-body .legal-links { justify-content: flex-start; margin-top: 16px; font-size: .82rem; }
+.legal-main { max-width: 850px; }
+.legal-section { padding-block: 16px; border-top: 1px solid var(--border); }
+.legal-section h2 { margin: 0 0 8px; font-size: 1.03rem; font-weight: 650; }
+.legal-section p, .legal-section li { color: var(--text-soft); font-size: .9rem; line-height: 1.65; overflow-wrap: anywhere; }
+.legal-section p { margin: 0 0 8px; }
+.legal-section p:last-child { margin-bottom: 0; }
+.legal-section ul { margin: 0; padding-inline-start: 20px; }
+.legal-section li + li { margin-top: 5px; }
 
 .share-file-picker { margin-block: 8px 14px; }
 .share-summary .share-item { display: flex; align-items: center; gap: 8px; }
@@ -427,6 +446,8 @@
   .composer-card .compose-panel .composer-actions { grid-column: 1; grid-row: auto; justify-self: end; }
   .drop-zone .secondary-button { padding-inline: 8px; font-size: .75rem; }
   .drop-zone .drop-copy > span { display: grid; }
+  .compose-files .room-drop-zone { justify-content: flex-end; }
+  .room-drop-zone .drop-copy { display: none; }
   .selected-file-copy { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 5px; }
   .selected-file-status { grid-row: 2; grid-column: 1 / -1; }
   .workspace-heading .page-actions { gap: 5px; }

@@ -68,6 +68,6 @@ export function RulesPage() {
         <Link className="rules-back" to={personal ? "/space" : "/"}><BackIcon />{personal ? "Volver a Transferencias" : "Volver al inicio"}</Link>
       </main>
     </div>
-    <AppFooter />
+    <AppFooter showLegal />
   </>;
 }

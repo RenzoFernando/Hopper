@@ -174,7 +174,7 @@ export function HomePage() {
         <section className="auth-screen screen" id="auth-screen" aria-labelledby="auth-title">
           <div className="home-layout">
             <div className="home-intro">
-              <img className="home-mark" src="/assets/favicon.svg" alt="" width="48" height="48" />
+              <img className="home-mark" src="/assets/favicon.svg" alt="" width="88" height="88" />
               <h1 id="auth-title">Pasa cosas. Rápido.</h1><p className="auth-copy">Un espacio temporal para mover texto y archivos entre dispositivos.</p>
             </div>
             <div className="home-access">
@@ -189,6 +189,6 @@ export function HomePage() {
       </main>
       <RoomCreatedDialog code={createdRoomCode} onClose={() => setCreatedRoomCode("")} onEnter={enterCreatedRoom} />
     </div>
-    <AppFooter />
+    <AppFooter showLegal />
   </>;
 }
