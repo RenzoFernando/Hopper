@@ -7,6 +7,7 @@ export const roomSchema = z.object({
   createdAt: z.string(),
   expiresAt: z.string(),
   lastActivityAt: z.string().optional(),
+  inactivityMinutes: z.number().optional(),
   closedAt: z.string().nullable().optional(),
   maxBytes: z.number(),
   maxFileBytes: z.number(),
@@ -35,7 +36,10 @@ export const roomCapacitySchema = z.object({
   maximum: z.number(),
   available: z.number(),
   lifetimeMinutes: z.number().optional(),
-  inactivityMinutes: z.number().optional()
+  inactivityMinutes: z.number().optional(),
+  maxFileBytes: z.number().optional(),
+  maxBytes: z.number().optional(),
+  maxItems: z.number().optional()
 }).passthrough();
 
 export const roomsResponseSchema = z.object({

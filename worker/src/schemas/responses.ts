@@ -120,7 +120,12 @@ export const roomCapacityResponseSchema = z.object({
   ok: z.boolean(),
   active: z.number(),
   maximum: z.number(),
-  available: z.number()
+  available: z.number(),
+  lifetimeMinutes: z.number(),
+  inactivityMinutes: z.number(),
+  maxFileBytes: z.number(),
+  maxBytes: z.number(),
+  maxItems: z.number()
 }).passthrough();
 
 export const roomsResponseSchema = z.object({

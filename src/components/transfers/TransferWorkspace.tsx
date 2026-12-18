@@ -4,6 +4,7 @@ import { useTransferWorkspace } from "../../features/transfers/useTransferWorksp
 import { useNow } from "../../hooks/useNow";
 import { useToasts, type ToastController } from "../../hooks/useToasts";
 import type { HopperItem } from "../../schemas/item";
+import type { Room } from "../../schemas/room";
 import { ToastRegion } from "../ui/ToastRegion";
 import { Composer } from "./Composer";
 import { ItemList } from "./ItemList";
@@ -11,7 +12,7 @@ import { MarkdownPreview } from "./MarkdownPreview";
 import { DownloadIcon, FolderIcon, RefreshIcon } from "./icons";
 
 type SyncVariant = "" | "busy" | "offline" | "ok";
-type Props = TransferWorkspaceOptions & { heading?: ReactNode; roomMode?: boolean; showRoomSync?: boolean; toastController?: ToastController };
+type Props = TransferWorkspaceOptions & { heading?: ReactNode; roomMode?: boolean; roomLimits?: Pick<Room, "maxBytes" | "maxItems"> | null; showRoomSync?: boolean; toastController?: ToastController };
 
 export function TransferWorkspace(props: Props) {
   const localToasts = useToasts();
@@ -37,9 +38,10 @@ export function TransferWorkspace(props: Props) {
   const [bulkDeleteTargets, setBulkDeleteTargets] = useState<HopperItem[]>([]);
 
   const addPastedFiles = useCallback((files: File[]) => {
-    addFiles(files);
+    const count = addFiles(files);
+    if (!count) return;
     setComposeMode("files");
-    showToast(files.length === 1 ? "Archivo pegado." : `${files.length} archivos pegados.`, "success");
+    showToast(count === 1 ? "Archivo pegado." : `${count} archivos pegados.`, "success");
   }, [addFiles, showToast]);
 
   useEffect(() => {
@@ -67,15 +69,16 @@ export function TransferWorkspace(props: Props) {
   }, [workspace.items]);
 
   useEffect(() => {
+    if (!props.enabled || workspace.sending) return;
     const onPaste = (event: ClipboardEvent) => {
       const target = event.target;
-      if (target instanceof HTMLTextAreaElement && target.id === "text-input") return;
+      if (event.defaultPrevented || target instanceof Element && target.closest("input, textarea, [contenteditable], dialog")) return;
       const files = Array.from(event.clipboardData?.files || []);
       if (files.length > 0) addPastedFiles(files);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [addPastedFiles]);
+  }, [addPastedFiles, props.enabled, workspace.sending]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -121,7 +124,7 @@ export function TransferWorkspace(props: Props) {
   return <>
     <div className="workspace-inner">
       {props.heading}
-      <Composer text={workspace.text} ttlMinutes={workspace.ttlMinutes} ttlOptions={workspace.ttlOptions} maxFileBytes={workspace.maxFileBytes} selectedFiles={workspace.selectedFiles} sending={workspace.sending} dragging={workspace.dragging} roomMode={Boolean(props.roomMode)} mode={composeMode} onModeChange={setComposeMode} onTextChange={workspace.setText} onTtlChange={workspace.setTtlMinutes} onAddFiles={(files) => { setComposeMode("files"); addFiles(files); }} onPasteFiles={addPastedFiles} onSendText={() => { void workspace.sendText(); }} onSendFiles={() => { void workspace.sendFiles(); }} onRemove={workspace.removeFile} onCancel={workspace.cancelFile} onRetry={(key) => { void workspace.retryFile(key); }} onDragging={workspace.setDragging} />
+      <Composer text={workspace.text} ttlMinutes={workspace.ttlMinutes} ttlOptions={workspace.ttlOptions} maxFileBytes={workspace.maxFileBytes} selectedFiles={workspace.selectedFiles} sending={workspace.sending} dragging={workspace.dragging} roomMode={Boolean(props.roomMode)} roomLimits={props.roomLimits} mode={composeMode} onModeChange={setComposeMode} onTextChange={workspace.setText} onTtlChange={workspace.setTtlMinutes} onAddFiles={(files) => { setComposeMode("files"); addFiles(files); }} onPasteFiles={addPastedFiles} onSendText={() => { void workspace.sendText(); }} onSendFiles={() => { void workspace.sendFiles(); }} onRemove={workspace.removeFile} onCancel={workspace.cancelFile} onRetry={(key) => { void workspace.retryFile(key); }} onDragging={workspace.setDragging} />
       <ItemList items={workspace.items} now={now} loading={workspace.loading} refreshing={refreshing} batchBusy={workspace.batchBusy} syncLabel={sync.label} syncVariant={sync.variant} showSync={Boolean(props.showRoomSync)} emptyTitle={props.emptyTitle || (props.roomMode ? "La sala está vacía" : "La bandeja está vacía")} emptyCopy={props.emptyCopy || (props.roomMode ? "Envía texto o archivos y aparecerán aquí." : "Envía texto o archivos y aparecerán aquí en los demás dispositivos.")} api={workspace.api} allowTtlReset={workspace.allowTtlReset} ttlOptions={workspace.ttlOptions} selectedItemIds={selectedItemIds} downloadDirectorySupported={workspace.downloadDirectorySupported} downloadDirectoryName={workspace.downloadDirectoryName} onDisableDownloadDirectory={workspace.disableDownloadDirectory} onSelectionChange={setSelectedItemIds} onChooseDownloadDirectory={workspace.chooseDownloadDirectory} onViewDownloadDirectory={workspace.viewDownloadDirectory} onDownloadMany={workspace.downloadItems} onDeleteManyRequest={requestBulkDelete} onRefresh={refresh} onCopy={workspace.copyItem} onCopyFile={workspace.copyFileItem} onDownload={workspace.downloadItem} onPreview={workspace.previewItem} onShare={workspace.shareItem} onDeleteRequest={requestSingleDelete} onResetTtl={workspace.resetTtl} onActivity={workspace.onActivity} onError={(message) => showToast(message, "error")} />
     </div>
     <dialog className="download-directory-dialog" ref={directoryRef} aria-label="Carpeta temporal" onClose={workspace.closeDownloadDirectory}>

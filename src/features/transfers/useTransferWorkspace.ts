@@ -222,7 +222,7 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
 
   const addFiles = useCallback((fileList: FileList | File[]) => {
     const files = Array.from(fileList);
-    if (files.length === 0) return;
+    if (files.length === 0) return 0;
     const availableSlots = Math.max(0, maxSelectedFiles - selectedFilesRef.current.length);
     const accepted = files.slice(0, availableSlots);
     if (files.length > availableSlots) showToast(`Puedes preparar hasta ${maxSelectedFiles} archivos por envío.`, "error");
@@ -236,6 +236,7 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
     }
     if (entries.length > 0) replaceSelected((current) => [...current, ...entries]);
     onActivity();
+    return entries.length;
   }, [maxFileBytes, maxSelectedFiles, onActivity, replaceSelected, showToast]);
 
   const completeUploadWithRetry = useCallback(async (id: string, ttl: number) => {
@@ -479,10 +480,17 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
     const info = fileTypeInfo(item.name || "", item.mimeType || "");
     if (info.previewKind === "image") {
       if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new ApiError("Copiar imágenes no está disponible en este navegador.");
-      const source = await fetchItemBlob(item);
-      const typed = new Blob([source], { type: previewMimeType(item) });
-      const clipboardBlob = await imageToClipboardBlob(typed);
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": clipboardBlob })]);
+      // Reserve the clipboard write during the click while the image downloads.
+      const png = fetchItemBlob(item).then((source) => imageToClipboardBlob(new Blob([source], { type: previewMimeType(item) })));
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      } catch (error) {
+        void png.catch(() => undefined);
+        if (error instanceof DOMException && error.name === "NotAllowedError") {
+          throw new ApiError("El navegador no permitió copiar la imagen. Vuelve a intentarlo o usa Descargar.");
+        }
+        throw error;
+      }
       showToast("Imagen copiada.", "success");
       return;
     }

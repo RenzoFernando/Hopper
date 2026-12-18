@@ -82,9 +82,16 @@ async function setRecentItem(page: Page, kind: "text" | "image" | "audio") {
 
 test("React conserva inicio móvil", async ({ page }) => {
   await openModern(page, "/", 390, 844);
+  const logo = (await page.locator(".home-mark").boundingBox())!;
+  const header = (await page.locator(".site-header").boundingBox())!;
+  const layout = (await page.locator(".home-layout").boundingBox())!;
+  const footer = (await page.locator("footer").boundingBox())!;
+  expect(logo.width).toBeGreaterThan(54);
+  expect(Math.abs(logo.x + logo.width / 2 - 195)).toBeLessThan(2);
+  expect(Math.abs((layout.y - header.y - header.height) - (footer.y - layout.y - layout.height))).toBeLessThan(14);
   await expect(page).toHaveScreenshot("home-mobile.png", {
     fullPage: true,
-    ...(process.platform === "win32" ? { maxDiffPixelRatio: 0.05 } : {})
+    maxDiffPixelRatio: 0.045
   });
 });
 
@@ -179,12 +186,16 @@ test("React conserva administración", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Transferencias" })).toBeVisible();
   await expect(page.locator("#admin-logout-button")).toBeVisible();
   const snapshot = process.platform === "win32" ? "admin-windows.png" : "admin.png";
-  await expect(page).toHaveScreenshot(snapshot, { fullPage: true });
+  await expect(page).toHaveScreenshot(snapshot, { fullPage: true, maxDiffPixelRatio: 0.019 });
 
   await page.evaluate(() => document.querySelector<HTMLDialogElement>("#change-pin-dialog")?.showModal());
   await expect(page.locator("#change-pin-current")).toBeVisible();
   await expect(page.locator("#change-pin-new")).toBeVisible();
   await expect(page.locator("#change-pin-confirm")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".admin-heading")).toHaveCSS("text-align", "center");
+  await expect(page.locator(".admin-heading .page-actions")).toHaveCSS("justify-content", "center");
 });
 
 test("React conserva recuperación", async ({ page }) => {

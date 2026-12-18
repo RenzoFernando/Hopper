@@ -145,6 +145,9 @@
 .composer-heading h2 { margin: 0; font-size: .94rem; font-weight: 640; }
 .composer-heading .ttl-field-inline, .compose-room-ttl { justify-self: end; }
 .compose-room-ttl { display: flex; align-items: center; gap: 6px; font-size: .78rem; white-space: nowrap; color: var(--text-soft); }
+.room-send-limits { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: .74rem; color: var(--text-soft); }
+.room-send-limits span { padding: 3px 6px; border-radius: 4px; background: var(--surface-subtle); }
+.clipboard-message { margin: 0; color: var(--text-soft); font-size: .78rem; }
 .compose-modes { display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--surface-subtle); }
 .compose-modes button {
   display: inline-flex;
@@ -175,6 +178,7 @@
 
 .composer-card .compose-panel #text-input { height: 40px; min-height: 40px; max-height: 145px; padding: 10px; border-radius: 6px; resize: vertical; font-size: .82rem; line-height: 1.35; }
 .composer-card .compose-panel .composer-actions { margin: 0; padding: 0; grid-column: 2; grid-row: 1; align-self: start; }
+.composer-card .compose-panel .paste-button { min-height: 36px; padding-inline: 8px; border-radius: 6px; font-size: .78rem; font-weight: 550; }
 .composer-card .compose-panel .send-button { width: auto; min-height: 36px; min-width: 0; padding: 0 9px; border-radius: 6px; font-size: .78rem; font-weight: 575; }
 .composer-card .compose-panel .send-button svg { width: 15px; height: 15px; }
 .composer-card .compose-panel .send-caption { display: inline; }
@@ -357,7 +361,8 @@
 .rule-row dt { font-weight: 680; }
 .rule-row dd { margin: 0 0 11px; color: var(--text-soft); }
 .rule-row dd:last-child { margin-bottom: 0; }
-.rules-back { display: inline-block; color: var(--info); margin-top: 18px; font-size: .85rem; font-weight: 650; text-underline-offset: 3px; }
+.rules-back { display: inline-flex; align-items: center; gap: 7px; color: var(--info); margin-top: 18px; font-size: .85rem; font-weight: 650; text-underline-offset: 3px; }
+.rules-back svg { width: 16px; height: 16px; }
 .room-rules-dialog { width: min(92vw, 850px); max-height: 87dvh; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
 .room-rules-dialog::backdrop { background: rgb(22 32 45 / 40%); }
 .room-rules-dialog .dialog-header { position: sticky; z-index: 1; top: 0; background: var(--surface); }
@@ -377,14 +382,17 @@
 
 @media (max-width: 760px) {
   .site-header:has(.hopper-nav) { flex-wrap: wrap; height: auto; flex-basis: auto; min-height: var(--header-height); padding-block: 8px; }
-  .hopper-home #auth-screen { align-items: start; padding-block: 24px; }
-  .home-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 510px; padding-inline: 15px; }
-  .home-access { padding: 0; border-left: 0; gap: 9px; }
-  .home-mark { width: 38px; height: 38px; margin-bottom: 13px; border-radius: 9px; }
-  .home-intro .auth-copy { margin-top: 8px; }
-  .home-access-card { padding: 12px; }
+  .hopper-home #auth-screen { align-items: safe center; padding-block: clamp(30px, 6svh, 56px); }
+  .home-layout { grid-template-columns: minmax(0, 1fr); gap: clamp(22px, 5svh, 48px); max-width: 510px; padding-inline: clamp(15px, 5vw, 26px); }
+  .home-intro { text-align: center; }
+  .home-access { padding: 0; border-left: 0; gap: clamp(12px, 2svh, 20px); }
+  .home-mark { width: clamp(58px, 16vw, 72px); height: auto; margin: 0 auto 16px; border-radius: 15px; }
+  .home-intro .auth-copy { margin: 9px auto 0; }
+  .home-access-card { padding: 14px; }
   .workspace-inner { padding: 14px 11px 20px; min-height: 100%; gap: 12px; }
   .workspace-heading { align-items: flex-start; flex-wrap: wrap; }
+  .hopper-admin .admin-heading { display: grid; justify-content: center; justify-items: center; text-align: center; gap: 12px; }
+  .hopper-admin .admin-heading .page-actions { justify-content: center; }
   .hopper-admin .admin-columns { grid-template-columns: minmax(0, 1fr); }
   .admin-charts { grid-template-columns: minmax(0, 1fr); }
   .item-card:has(.item-select) .item-actions { justify-content: flex-end; }
@@ -392,6 +400,19 @@
   .bulk-toolbar { align-items: center; flex-direction: row; flex-wrap: wrap; }
   .items-frame { min-height: 265px; }
   .item-list { min-height: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-mark { animation: welcome-mark 480ms ease-out both; }
+  .rules-back svg, .room-rules-back svg, .home-join-form button svg, .home-create-room svg { transition: transform 160ms ease; }
+  .rules-back:is(:hover, :focus-visible) svg, .room-rules-back:is(:hover, :focus-visible) svg { transform: translateX(-3px); }
+  .home-join-form button:is(:hover, :focus-visible) svg { transform: translateX(3px); }
+  .home-create-room:is(:hover, :focus-visible):not(:disabled) svg { transform: rotate(90deg); }
+}
+
+@keyframes welcome-mark {
+  from { opacity: .45; transform: translateY(5px) scale(.94); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (max-width: 540px) {

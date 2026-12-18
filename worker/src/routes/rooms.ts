@@ -59,7 +59,7 @@ export function registerRoomRoutes(app: HopperApp): void {
     const client = getClientInfo(c.req.raw);
     await ensureClientAllowed(c.env.DB, client);
     await enforceRateLimit(c.env.DB, client, "rooms-capacity", 60, 60);
-    const capacity = await getRoomCapacity(c.env.DB);
+    const capacity = await getRoomCapacity(c.env);
     return criticalJson(roomCapacityResponseSchema, { ok: true, ...capacity }, 200, responseOrigin(c));
   });
 

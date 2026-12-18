@@ -81,6 +81,9 @@ test("flujo integrado de sala: crear, unir, transferir, descargar y revocar", as
     assert.equal(capacityBeforeResponse.status, 200);
     const capacityBefore = await json(capacityBeforeResponse);
     assert.equal(capacityBefore.available, 3);
+    assert.equal(capacityBefore.maxFileBytes, 256 * 1024 * 1024);
+    assert.equal(capacityBefore.maxBytes, 512 * 1024 * 1024);
+    assert.equal(capacityBefore.maxItems, 25);
 
     const personalToken = await createSessionToken(secret, 1);
     const createResponse = await worker.fetch(request("/api/rooms", {
@@ -368,7 +371,7 @@ test("los límites quedan persistidos, conservan salas previas y se aplican a nu
     assert.equal(second.room.maxItems, 3);
     assert.equal((await send("/api/rooms", { method: "POST", body: {} })).status, 409);
     const capacity = await json(await send("/api/rooms/capacity"));
-    assert.deepEqual(capacity, { ok: true, active: 2, maximum: 2, available: 0, lifetimeMinutes: 25, inactivityMinutes: 8 });
+    assert.deepEqual(capacity, { ok: true, active: 2, maximum: 2, available: 0, lifetimeMinutes: 25, inactivityMinutes: 8, maxFileBytes: 1024, maxBytes: 2048, maxItems: 3 });
     const usage = await json(await send("/api/admin/usage", { token }));
     assert.equal(usage.limits.roomMaxItems, 3);
 

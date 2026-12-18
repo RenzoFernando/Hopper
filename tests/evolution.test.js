@@ -300,7 +300,7 @@ test("cierra una sala después de cinco minutos reales sin actividad", async () 
     const staleActivity = new Date(Date.now() - 5 * 60_000 - 1000).toISOString();
     await env.DB.prepare("UPDATE rooms SET last_activity_at = ?2 WHERE id = ?1").bind(created.room.id, staleActivity).run();
 
-    const capacity = await getRoomCapacity(env.DB);
+    const capacity = await getRoomCapacity(env);
     assert.equal(capacity.active, 0);
     assert.equal(capacity.maximum, 3);
     assert.equal(capacity.available, 3);

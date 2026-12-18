@@ -15,9 +15,7 @@ function pinDigits(value: string) {
 
 export function MaintenanceActions({ busyAction, onAction, onChangePin }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const currentPinRef = useRef<HTMLInputElement>(null);
   const sensitiveDialogRef = useRef<HTMLDialogElement>(null);
-  const sensitivePinRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [currentPin, setCurrentPin] = useState("");
   const [pin, setPin] = useState("");
@@ -33,7 +31,6 @@ export function MaintenanceActions({ busyAction, onAction, onChangePin }: Props)
   useEffect(() => {
     if (open && !dialogRef.current?.open) {
       dialogRef.current?.showModal();
-      window.requestAnimationFrame(() => currentPinRef.current?.focus());
     } else if (!open && dialogRef.current?.open) {
       dialogRef.current.close();
     }
@@ -42,7 +39,6 @@ export function MaintenanceActions({ busyAction, onAction, onChangePin }: Props)
   useEffect(() => {
     if (sensitiveAction && !sensitiveDialogRef.current?.open) {
       sensitiveDialogRef.current?.showModal();
-      window.requestAnimationFrame(() => sensitivePinRef.current?.focus());
     } else if (!sensitiveAction && sensitiveDialogRef.current?.open) {
       sensitiveDialogRef.current.close();
     }
@@ -138,7 +134,7 @@ export function MaintenanceActions({ busyAction, onAction, onChangePin }: Props)
       <form className="recovery-form admin-pin-form" id="change-pin-form" noValidate onSubmit={(event) => { void submit(event); }}>
         <p className="eyebrow">SEGURIDAD</p><h2 id="change-pin-title">Cambiar PIN</h2>
         <label htmlFor="change-pin-current">PIN actual</label>
-        <input ref={currentPinRef} id="change-pin-current" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" autoComplete="current-password" placeholder="••••" value={currentPin} disabled={submitting} onChange={(event) => { setCurrentPin(pinDigits(event.target.value)); setMessage(""); }} />
+        <input id="change-pin-current" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" autoComplete="current-password" placeholder="••••" value={currentPin} disabled={submitting} onChange={(event) => { setCurrentPin(pinDigits(event.target.value)); setMessage(""); }} />
         <label htmlFor="change-pin-new">Nuevo PIN</label>
         <input id="change-pin-new" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" autoComplete="new-password" placeholder="••••" value={pin} disabled={submitting} onChange={(event) => { setPin(pinDigits(event.target.value)); setMessage(""); }} />
         <label htmlFor="change-pin-confirm">Confirmar PIN</label>
@@ -152,7 +148,7 @@ export function MaintenanceActions({ busyAction, onAction, onChangePin }: Props)
       <form className="recovery-form admin-pin-form" id="admin-reauth-form" noValidate onSubmit={submitSensitive}>
         <p className="eyebrow">CONFIRMACIÓN</p><h2 id="admin-reauth-title">{sensitiveTitle}</h2><p>{sensitiveCopy}</p>
         <label htmlFor="admin-reauth-pin">PIN actual</label>
-        <input ref={sensitivePinRef} id="admin-reauth-pin" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" autoComplete="current-password" placeholder="••••" value={sensitivePin} onChange={(event) => { setSensitivePin(pinDigits(event.target.value)); setSensitiveMessage(""); }} />
+        <input id="admin-reauth-pin" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" autoComplete="current-password" placeholder="••••" value={sensitivePin} onChange={(event) => { setSensitivePin(pinDigits(event.target.value)); setSensitiveMessage(""); }} />
         <p className="form-message is-error" id="admin-reauth-message" aria-live="polite" hidden={!sensitiveMessage}>{sensitiveMessage}</p>
         <div className="dialog-actions"><button className="secondary-button" id="admin-reauth-cancel" type="button" onClick={() => setSensitiveAction("")}>Cancelar</button><button className="danger-button" id="admin-reauth-submit" type="submit">{sensitiveAction === "reset" ? "Reiniciar" : "Borrar"}</button></div>
       </form>

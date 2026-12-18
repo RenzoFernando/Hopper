@@ -6,7 +6,7 @@ import { AppFooter } from "../components/layout/AppFooter";
 import { AppHeader, LogoutIcon, ShareIcon } from "../components/layout/AppHeader";
 import { RoomCodeInput } from "../components/rooms/RoomCodeInput";
 import { RoomWorkspace } from "../components/rooms/RoomWorkspace";
-import { ClockIcon, CopyIcon } from "../components/transfers/icons";
+import { BackIcon, ClockIcon, CopyIcon } from "../components/transfers/icons";
 import { ToastRegion } from "../components/ui/ToastRegion";
 import { useNow } from "../hooks/useNow";
 import { useToasts } from "../hooks/useToasts";
@@ -184,8 +184,8 @@ export function RoomPage() {
       </main>
       {!active && <ToastRegion toasts={toasts.toasts} />}
       {showRules && <dialog ref={rulesDialog} className="room-rules-dialog" aria-labelledby="room-rules-title" onClose={() => setShowRules(false)}>
-        <header className="dialog-header"><h2 id="room-rules-title">Reglas de uso</h2><button type="button" className="secondary-button" autoFocus onClick={() => rulesDialog.current?.close()}>Volver a la sala</button></header>
-        <div className="room-rules-body"><RulesContent /></div>
+        <header className="dialog-header"><h2 id="room-rules-title">Reglas de uso</h2><button type="button" className="secondary-button room-rules-back" autoFocus onClick={() => rulesDialog.current?.close()}><BackIcon />Volver a la sala</button></header>
+        <div className="room-rules-body"><RulesContent room={room ?? undefined} /></div>
       </dialog>}
     </div>
     <AppFooter />

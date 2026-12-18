@@ -195,11 +195,11 @@ test("el compositor alterna formatos, conserva el borrador y muestra la caducida
   await page.getByRole("button", { name: "Enviar texto" }).click();
   await expect(page.locator(".expiry-countdown svg")).toBeVisible();
   const row = page.locator(".item-card").filter({ hasText: "Control de tiempo" });
-  const rowHeight = (await row.boundingBox())?.height;
+  const rowHeight = await row.evaluate((element: HTMLElement) => element.offsetHeight);
   await row.getByLabel("Más acciones para texto").click();
   await expect(row.getByText("Editar caducidad", { exact: true })).toBeVisible();
   await expect(row.getByLabel("Editar tiempo de expiración")).toBeVisible();
-  expect((await row.boundingBox())?.height).toBe(rowHeight);
+  expect(await row.evaluate((element: HTMLElement) => element.offsetHeight)).toBe(rowHeight);
   await page.keyboard.press("Escape");
   await expect(row.getByLabel("Editar tiempo de expiración")).toBeHidden();
   await row.locator(".expiry-countdown").click();
@@ -220,16 +220,55 @@ test("crear y entrar a una sala conserva el flujo legado", async ({ page }) => {
   await expect(page).toHaveURL(/\/room\/AB-1234$/);
   await expect(page.locator("#workspace-screen")).toBeVisible();
   await expect(page.locator("#room-name")).toHaveText("Sala AB-1234");
+  const limits = page.getByLabel("Límites de envío");
+  await expect(limits).toContainText("256 MB por archivo");
+  await expect(limits).toContainText("512 MB en total");
+  await expect(limits).toContainText("25 elementos entre todos");
+  await expect(page.locator("#ttl-select")).toHaveCount(0);
 
   await page.locator("#text-input").fill("Texto en sala");
   await page.getByRole("button", { name: "Reglas de uso" }).click();
   const rules = page.getByRole("dialog", { name: "Reglas de uso" });
   await expect(rules).toBeVisible();
+  await expect(rules).toContainText("512 MB en total");
+  await expect(rules).toContainText("caducidad fija de hasta 10 min");
   await rules.getByRole("button", { name: "Volver a la sala" }).click();
   await expect(page).toHaveURL(/\/room\/AB-1234$/);
   await expect(page.locator("#text-input")).toHaveValue("Texto en sala");
   await page.locator("#send-button").click();
   await expect(page.locator("#item-list")).toContainText("Texto en sala");
+});
+
+test("Pegar inserta texto en el borrador y prepara imágenes sin publicarlas", async ({ page }) => {
+  await seedPersonalSession(page);
+  await installApiMock(page);
+  await page.addInitScript(() => {
+    let reads = 0;
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        read: async () => {
+          reads += 1;
+          if (reads === 1) return [new ClipboardItem({ "text/plain": new Blob(["Hopper"]) })];
+          if (reads === 2) return [new ClipboardItem({ "image/png": new Blob(["image"], { type: "image/png" }) })];
+          throw new DOMException("Clipboard access was denied", "NotAllowedError");
+        }
+      }
+    });
+  });
+  await page.goto("/space");
+  const input = page.locator("#text-input");
+  await input.fill("Hola, mundo");
+  await input.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(6, 11));
+  const paste = page.getByRole("button", { name: "Pegar desde el portapapeles" });
+  await paste.click();
+  await expect(input).toHaveValue("Hola, Hopper");
+  await paste.click();
+  await expect(page.locator("#selected-files")).toContainText("Imagen pegada.png");
+  await expect(page.locator("#item-list")).not.toContainText("Imagen pegada.png");
+  await paste.click();
+  await expect(input).toBeFocused();
+  await expect(page.locator(".clipboard-message")).toContainText("Ctrl+V");
+  await expect(input).toHaveValue("Hola, Hopper");
 });
 
 test("Administración carga datos y ejecuta mantenimiento", async ({ page }) => {
@@ -251,6 +290,7 @@ test("Administración carga datos y ejecuta mantenimiento", async ({ page }) => 
   await page.locator("#admin-reauth-submit").click();
   const deleteRequest = await statisticsRequest;
   expect(deleteRequest.postDataJSON()).toEqual({ currentPin: "1234", confirmation: "DELETE_STATISTICS" });
+  await expect(page.locator("#admin-reauth-dialog")).toBeHidden();
 
   await page.locator("#change-pin-button").click();
   await expect(page.locator("#change-pin-dialog")).toBeVisible();

@@ -21,7 +21,7 @@ import {
 import { bearerToken, HttpError, normalizeText } from "../lib/http.ts";
 import { deleteItemsForRoom } from "./items.ts";
 import type { ItemContext } from "./items.ts";
-import { getRoomLimits, readRoomLimits } from "./room-limits.ts";
+import { getRoomLimits } from "./room-limits.ts";
 import { incrementUsage, recordCleanupFailure } from "./usage.ts";
 
 export interface Room {
@@ -257,11 +257,10 @@ export async function listActiveRooms(db: D1Database) {
   return (result.results || []).map(mapRoom).filter((room): room is Room => room !== null);
 }
 
-export async function getRoomCapacity(db: D1Database) {
+export async function getRoomCapacity(env: Env) {
   const nowIso = new Date().toISOString();
-  const limits = await readRoomLimits(db);
-  const maximum = limits?.maxRooms ?? MAX_ACTIVE_ROOMS;
-  const row = await db.prepare(`
+  const { maxRooms: maximum, ...limits } = await getRoomLimits(env);
+  const row = await env.DB.prepare(`
     SELECT COUNT(*) AS count
     FROM rooms
     WHERE status = 'active' AND expires_at > ?1 AND last_activity_at > ${inactivityCutoffSql("?1")}
@@ -272,7 +271,7 @@ export async function getRoomCapacity(db: D1Database) {
     active,
     maximum,
     available: Math.max(0, maximum - active),
-    ...(limits ? { lifetimeMinutes: limits.lifetimeMinutes, inactivityMinutes: limits.inactivityMinutes } : {})
+    ...limits
   };
 }
 
