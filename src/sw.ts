@@ -1,14 +1,13 @@
 /// <reference lib="webworker" />
 
-export {};
+import { receiveSharedPayload, sharedText } from "./lib/share-target-storage";
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision?: string | null }>;
 };
 
-const CACHE_NAME = "hopper-shell-v8";
+const CACHE_NAME = "hopper-shell-v9";
 const CACHE_PREFIX = "hopper-shell";
-const SHARE_DB = "hopper-share-target-v1";
 const PRECACHE = self.__WB_MANIFEST;
 const SHELL_URLS = [
   "/",
@@ -24,64 +23,33 @@ function absoluteUrl(path: string) {
   return new URL(path, self.location.origin).toString();
 }
 
-function openShareDb() {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(SHARE_DB, 1);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains("payloads")) request.result.createObjectStore("payloads");
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function storeSharedPayload(payload: unknown) {
-  const db = await openShareDb();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction("payloads", "readwrite");
-      transaction.objectStore("payloads").put(payload, "pending");
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-function storedShareFile(value: FormDataEntryValue, index: number) {
-  if (!(value instanceof Blob)) return null;
-  const source = value as File;
-  return {
-    blob: value,
-    name: source.name || `archivo-compartido-${index + 1}`,
-    type: value.type || "application/octet-stream",
-    lastModified: Number(source.lastModified) || Date.now()
-  };
-}
-
 async function handleShareTarget(request: Request) {
+  const next = new URL("/share", request.url);
   try {
     const form = await request.formData();
-    const sharedEntries = [...form.entries()]
-      .filter(([, value]) => value instanceof Blob)
-      .map(([, value]) => value);
-    const declaredFiles = form.getAll("files").filter((value) => value instanceof Blob);
-    const sourceFiles = declaredFiles.length > 0 ? declaredFiles : sharedEntries;
-    const files = sourceFiles
-      .map((value, index) => storedShareFile(value, index))
-      .filter((value): value is NonNullable<ReturnType<typeof storedShareFile>> => Boolean(value));
-    await storeSharedPayload({
+    const files = [...form.values()].flatMap((value, index) => {
+      if (!(value instanceof File) || value.size === 0 && !value.name) return [];
+      return [value.name ? value : new File([value], "archivo-compartido-" + (index + 1), { type: value.type })];
+    });
+    const payload = {
       title: String(form.get("title") || ""),
       text: String(form.get("text") || ""),
       url: String(form.get("url") || ""),
-      files,
-      createdAt: Date.now()
-    });
-    return Response.redirect(new URL("/share?received=1", request.url), 303);
+      files
+    };
+    const titleWithoutFile = /\.(m4a|mp3|aac|wav|amr|ogg|opus|flac|mp4|mov|webm|jpg|jpeg|png|heic|webp|gif|pdf|zip)$/i.test(payload.title.trim())
+      && !sharedText({ ...payload, title: "" });
+    if (!files.length && (titleWithoutFile || !sharedText(payload))) {
+      next.searchParams.set("shareError", "empty");
+    } else {
+      const received = await receiveSharedPayload(payload);
+      next.searchParams.set("received", "1");
+      next.searchParams.set("id", received.id);
+    }
   } catch {
-    return Response.redirect(new URL("/share?received=0&shareError=storage", request.url), 303);
+    next.searchParams.set("shareError", "storage");
   }
+  return Response.redirect(next, 303);
 }
 
 async function cacheResponse(cache: Cache, requestUrl: string, response: Response) {
@@ -139,6 +107,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_hopper_proxy/") || url.pathname.startsWith("/local-storage/")) return;
 
   if (event.request.mode === "navigate") {
     event.respondWith((async () => {

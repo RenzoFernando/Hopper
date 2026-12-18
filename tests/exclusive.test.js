@@ -6,7 +6,7 @@ import { activateExclusiveMode, closeExclusiveMode, completeExclusiveUpload, EXC
 import { getSessionVersion, createSessionToken } from "../worker/src/services/security.ts";
 import worker from "../worker/src/index.ts";
 const root = new URL("../worker/migrations/",import.meta.url);
-const schema=["0001_baseline.sql","0002_product_tuning.sql","0003_exclusive_transfer.sql"].map(file=>readFileSync(new URL(file,root),"utf8")).join("\n");
+const schema=["0001_baseline.sql","0002_product_tuning.sql","0003_exclusive_transfer.sql","0004_room_limits.sql"].map(file=>readFileSync(new URL(file,root),"utf8")).join("\n");
 const client={ip:"198.51.100.30",country:"CO",userAgent:"Hopper tests"};
 const name="drop/super/";
 

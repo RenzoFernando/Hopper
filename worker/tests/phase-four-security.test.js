@@ -15,7 +15,8 @@ import { TestD1 } from "../../tests/d1-test-helper.js";
 const baseline = readFileSync(new URL("../migrations/0001_baseline.sql", import.meta.url), "utf8");
 const tuning = readFileSync(new URL("../migrations/0002_product_tuning.sql", import.meta.url), "utf8");
 const exclusive = readFileSync(new URL("../migrations/0003_exclusive_transfer.sql", import.meta.url), "utf8");
-const schema = `${baseline}\n${tuning}\n${exclusive}`;
+const roomLimits = readFileSync(new URL("../migrations/0004_room_limits.sql", import.meta.url), "utf8");
+const schema = `${baseline}\n${tuning}\n${exclusive}\n${roomLimits}`;
 const origin = "https://hopper.pages.dev";
 const secret = "hopper-phase-four-session-secret-2026-abcdefghijklmnopqrstuvwxyz";
 

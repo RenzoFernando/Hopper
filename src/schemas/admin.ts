@@ -24,6 +24,7 @@ export const adminUsageSchema = z.object({
   }).passthrough(),
   today: usagePeriodSchema,
   last7Days: usagePeriodSchema,
+  daily: z.array(usagePeriodSchema.extend({ date: z.string() })).optional(),
   rooms: z.object({ active: z.number(), maximum: z.number() }).passthrough(),
   limits: z.object({
     maxFileBytes: z.number(),
@@ -54,7 +55,12 @@ export const adminHealthSchema = z.object({
     d1: healthItemSchema,
     b2: healthItemSchema,
     b2Signing: healthItemSchema,
-    resend: z.object({ ok: z.boolean(), configured: z.boolean() }).passthrough(),
+    resend: z.object({
+      ok: z.boolean(),
+      configured: z.boolean(),
+      testSender: z.boolean().optional(),
+      lastAttempt: z.object({ sent: z.boolean(), occurredAt: z.string() }).nullable().optional()
+    }).passthrough(),
     cleanup: z.object({ ok: z.boolean(), lastCleanupAt: z.string().nullable(), failures: z.number() }).passthrough(),
     reconcile: z.object({ lastReconcileAt: z.string().nullable(), orphanCount: z.number(), orphanBytes: z.number(), missingCount: z.number() }).passthrough()
   }).passthrough()
@@ -70,3 +76,11 @@ export const adminStatusSchema = z.object({ ok: z.boolean(), status: z.string().
 
 export type AdminUsage = z.infer<typeof adminUsageSchema>;
 export type AdminHealth = z.infer<typeof adminHealthSchema>["health"];
+export type RoomLimitsUpdate = {
+  maxRooms: number;
+  lifetimeMinutes: number;
+  inactivityMinutes: number;
+  maxFileBytes: number;
+  maxBytes: number;
+  maxItems: number;
+};

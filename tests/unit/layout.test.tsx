@@ -1,14 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test } from "vitest";
 import { AppFooter } from "../../src/components/layout/AppFooter";
 import { AppHeader } from "../../src/components/layout/AppHeader";
 
-function header(variant: "home" | "room" | "admin" | "simple") {
-  return <MemoryRouter><AppHeader variant={variant} /></MemoryRouter>;
+function header(variant: "home" | "room" | "admin" | "simple", authenticated = false) {
+  return <MemoryRouter><AppHeader variant={variant} authenticated={authenticated} /></MemoryRouter>;
 }
 
-describe("layout congelado", () => {
+describe("navegación de Hopper", () => {
   test("AppHeader conserva el DOM y las clases de la portada actual con navegación limpia", () => {
     const { container } = render(header("home"));
     const element = container.querySelector("header.site-header");
@@ -18,21 +18,23 @@ describe("layout congelado", () => {
     expect(container.querySelector("img.brand-mark")).toHaveAttribute("src", "/assets/favicon.svg");
     expect(container.querySelector("#public-nav.public-nav")).toBeInTheDocument();
     expect(container.querySelector("#header-session.header-session")).toHaveAttribute("hidden");
-    expect(container.querySelector("#logout-button.icon-button.logout-button")).toBeInTheDocument();
+    expect(within(container).getByRole("link", { name: "Reglas de uso" })).toHaveAttribute("href", "/reglas");
   });
 
-  test("AppHeader conserva las variantes actuales y usa rutas semánticas", () => {
+  test("la navegación muestra enlaces según el acceso", () => {
     const { container, rerender } = render(header("room"));
-    expect(container.querySelector("#room-name.room-header-code")).toHaveTextContent("SALA");
-    expect(container.querySelector("#share-room-button.info-icon-button")).toBeInTheDocument();
+    const navigation = within(container);
+    expect(navigation.getByRole("link", { name: /^Inicio$/ })).toHaveAttribute("href", "/");
+    expect(navigation.getByRole("link", { name: "Reglas de uso" })).toHaveAttribute("href", "/reglas");
+    expect(navigation.queryByRole("link", { name: "Administración" })).toBeNull();
+
+    rerender(header("home", true));
+    expect(navigation.getByRole("link", { name: "Transferencias" })).toHaveAttribute("href", "/space");
+    expect(navigation.getByRole("link", { name: "Administración" })).toHaveAttribute("href", "/admin");
 
     rerender(header("admin"));
-    expect(screen.getByRole("link", { name: "Mi espacio" })).toHaveAttribute("href", "/space");
-    expect(container.querySelector("#admin-refresh-button.refresh-button")).toBeInTheDocument();
-    expect(container.querySelector("#admin-logout-button.logout-button")).toBeInTheDocument();
-
-    rerender(header("simple"));
-    expect(container.querySelectorAll("header.site-header > *")).toHaveLength(1);
+    expect(navigation.getByRole("link", { name: "Transferencias" })).toHaveAttribute("href", "/space");
+    expect(navigation.getByRole("link", { name: "Reglas de uso" })).toHaveAttribute("href", "/reglas");
   });
 
   test("AppFooter conserva exactamente el contenido común actual", () => {
@@ -40,7 +42,7 @@ describe("layout congelado", () => {
     const footer = container.querySelector("footer.project-footer");
 
     expect(footer).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Hopper" })).toHaveAttribute("href", "https://github.com/RenzoFernando/Hopper");
+    expect(within(container).getByRole("link", { name: "Hopper" })).toHaveAttribute("href", "https://github.com/RenzoFernando/Hopper");
     expect(footer).toHaveTextContent("— Transferencia temporal de texto y archivos");
     expect(footer).toHaveTextContent(`© ${new Date().getFullYear()} — Renzo Fernando Mosquera Daza`);
   });

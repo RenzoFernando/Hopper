@@ -49,7 +49,8 @@ test("el Service Worker conserva rutas limpias y activa builds nuevos sin quedar
   const sw = read("src/sw.ts");
   assert.match(sw, /url\.pathname === "\/share"/);
   assert.match(sw, /event\.request\.mode === "navigate"/);
-  assert.match(sw, /hopper-share-target-v1/);
+  assert.match(sw, /receiveSharedPayload\(payload\)/);
+  assert.match(read("src/lib/share-target-storage.ts"), /hopper-share-target-v1/);
   assert.match(sw, /\/manifest\.webmanifest/);
   assert.match(sw, /const CACHE_NAME = "hopper-shell-v\d+"/);
   assert.match(sw, /self\.skipWaiting\(\)/);
@@ -62,17 +63,14 @@ test("el Service Worker conserva rutas limpias y activa builds nuevos sin quedar
   assert.match(pwa, /activateWaitingWorker/);
 });
 
-test("el selector de archivos centra el contenido en móvil y escritorio", () => {
-  const transfers = read("src/styles/transfers.css");
-  const mobile = read("src/styles/responsive-core.css");
-  assert.match(transfers, /\.drop-copy \{[^}]*align-items: center;[^}]*justify-content: center;/);
-  assert.match(transfers, /\.drop-copy \{[^}]*text-align: center;/);
-  assert.match(mobile, /\.drop-zone \{\s*align-items: center;\s*justify-content: center;/);
+test("los iconos de archivos adjuntos tienen un tamaño acotado también con un solo archivo", () => {
+  const workspace = read("src/styles/workspace.css");
+  assert.match(workspace, /\.selected-file-icon svg \{\s*width: 14px;\s*height: 14px;/);
 });
 
 test("el router expone solo las rutas actuales", () => {
   const router = read("src/app/router.tsx");
-  for (const route of ["/", "/space", "/admin", "/room/:code", "/recover", "/share"]) {
+  for (const route of ["/", "/space", "/admin", "/room/:code", "/recover", "/share", "/reglas"]) {
     assert.match(router, new RegExp(`path=${JSON.stringify(route).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   }
   assert.doesNotMatch(router, /admin\.html|room\.html|recover\.html|share-target\.html|Legacy/);

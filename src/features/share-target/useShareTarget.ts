@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../../api/auth";
 import { sessionStore } from "../../api/client";
 import { itemsApi, roomItemsApi } from "../../api/items";
@@ -10,18 +10,17 @@ import { formatBytes } from "../../lib/format";
 import { roomPath } from "../../lib/navigation";
 import { beginTransfer } from "../../lib/transfer-activity";
 import { isCompleteRoomCode, normalizeRoomCode } from "../../lib/room-code";
-import { clearSharedPayload, readSharedPayload, writeSharedPayload, type PendingShareDelivery, type SharedPayload, type ShareDestination } from "../../lib/share-target-storage";
+import { clearSharedPayload, readSharedPayload, receiveSharedPayload, sharedText, writeSharedPayload, type PendingShareDelivery, type SharedPayload, type ShareDestination } from "../../lib/share-target-storage";
 import type { TransferApi } from "../transfers/types";
 
-const MAX_PAYLOAD_AGE_MS = 10 * 60 * 1000;
 const PERSONAL_TTLS = [...PERSONAL_TTL_OPTIONS];
 
 type MessageKind = "" | "success" | "error";
 type DestinationOption = { value: ShareDestination; label: string };
-type ActiveDelivery = { destination: ShareDestination; textId: string; fileIds: Map<number, string> };
+type ActiveDelivery = { destination: ShareDestination; roomId: string; roomCode: string; textId: string; fileIds: Map<number, string>; preparedIds: Map<number, string> };
 
 type ShareTransferApi = Pick<TransferApi, "listItems" | "createText" | "initializeUpload" | "uploadToSignedUrl" | "completeUpload" | "cancelUpload"> & {
-  maxFileBytes: number;
+  maxFileBytes?: number;
 };
 
 function errorMessage(error: unknown, fallback: string) {
@@ -34,22 +33,28 @@ function roomLabel() {
   return sessionStore.getRoomCodes()[session.roomId]?.code || "Sala activa";
 }
 
-function restoreDelivery(payload: SharedPayload | null): ActiveDelivery | null {
-  const saved = payload?.delivery;
-  if (!saved) return null;
+function restoreIds(ids?: Record<string, string>) {
   const fileIds = new Map<number, string>();
-  for (const [index, id] of Object.entries(saved.fileIds || {})) {
+  for (const [index, id] of Object.entries(ids || {})) {
     const numericIndex = Number(index);
     if (Number.isInteger(numericIndex) && numericIndex >= 0 && id) fileIds.set(numericIndex, String(id));
   }
-  return { destination: saved.destination, textId: String(saved.textId || ""), fileIds };
+  return fileIds;
+}
+
+function restoreDelivery(payload: SharedPayload | null): ActiveDelivery | null {
+  const saved = payload?.delivery;
+  if (!saved) return null;
+  return { destination: saved.destination, roomId: saved.roomId || "", roomCode: saved.roomCode || "", textId: String(saved.textId || ""), fileIds: restoreIds(saved.fileIds), preparedIds: restoreIds(saved.preparedIds) };
 }
 
 function serializedDelivery(delivery: ActiveDelivery): PendingShareDelivery {
   return {
     destination: delivery.destination,
+    ...(delivery.roomId ? { roomId: delivery.roomId, roomCode: delivery.roomCode } : {}),
     textId: delivery.textId,
-    fileIds: Object.fromEntries([...delivery.fileIds.entries()].map(([index, id]) => [String(index), id]))
+    fileIds: Object.fromEntries(delivery.fileIds),
+    preparedIds: Object.fromEntries(delivery.preparedIds)
   };
 }
 
@@ -61,7 +66,7 @@ async function confirmWithRetry(api: ShareTransferApi, id: string, ttlMinutes: n
     } catch (error) {
       lastError = error;
       const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code || "") : "";
-      if (!["upload-not-found", "storage-error", "network-error"].includes(code) || attempt === 3) throw error;
+      if (!["upload-not-found", "upload-size-mismatch", "storage-error", "network-error"].includes(code) || attempt === 3) throw error;
       await new Promise((resolve) => window.setTimeout(resolve, 700 * (attempt + 1)));
     }
   }
@@ -128,9 +133,16 @@ async function verifyDelivered(api: ShareTransferApi, ids: string[]) {
 
 export function useShareTarget(enabled = true) {
   const navigate = useNavigate();
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const shareId = params.get("id") || undefined;
+  const shareError = params.get("shareError");
+  const mounted = useRef(false);
+  const [receivingFiles, setReceivingFiles] = useState(false);
   const [payload, setPayload] = useState<SharedPayload | null>(null);
   const payloadRef = useRef<SharedPayload | null>(null);
   const pendingDeliveryRef = useRef<ActiveDelivery | null>(null);
+  const lastRoomActivity = useRef(0);
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [sessions, setSessions] = useState(() => ({ hasPersonal: sessionStore.hasPersonal(), hasRoom: sessionStore.hasRoom(), roomLabel: roomLabel() }));
   const [destination, setDestination] = useState<ShareDestination | "">("");
@@ -174,21 +186,24 @@ export function useShareTarget(enabled = true) {
 
   useEffect(() => {
     if (!enabled) return;
+    mounted.current = true;
     let alive = true;
     void (async () => {
-      let stored = await readSharedPayload().catch(() => null);
-      if (stored?.createdAt && stored.createdAt < Date.now() - MAX_PAYLOAD_AGE_MS) {
-        await clearSharedPayload().catch(() => undefined);
-        stored = null;
-      }
+      const stored = shareError ? null : await readSharedPayload(shareId).catch(() => null);
       if (!alive) return;
       payloadRef.current = stored;
       pendingDeliveryRef.current = restoreDelivery(stored);
       setPayload(stored);
-      refreshDestinations(pendingDeliveryRef.current?.destination || "");
-      if (!stored || !([stored.title, stored.text, stored.url].some(Boolean) || stored.files.length > 0)) {
-        const shareError = new URLSearchParams(window.location.search).get("shareError");
-        setMessage(shareError ? "No fue posible recibir el contenido compartido. Inténtalo de nuevo desde la aplicación de origen." : "No hay contenido compartido pendiente.");
+      const delivery = pendingDeliveryRef.current;
+      if (delivery?.roomCode) setRoomCode(delivery.roomCode);
+      refreshDestinations(delivery?.destination || "");
+      if (stored && (sharedText(stored) || stored.files.length)) {
+        setMessage("");
+        setMessageKind("");
+      } else {
+        setMessage(shareError === "empty" ? "Android abrió Hopper sin adjuntar el archivo. Puedes elegirlo aquí y continuar con el mismo destino."
+          : shareError ? "No fue posible recibir el archivo compartido. Puedes elegirlo aquí."
+          : "No hay contenido compartido pendiente.");
         setMessageKind("error");
       }
     })();
@@ -198,10 +213,11 @@ export function useShareTarget(enabled = true) {
     window.addEventListener("hopper:room-session-expired", sessionsChanged);
     return () => {
       alive = false;
+      mounted.current = false;
       window.removeEventListener("hopper:session-expired", sessionsChanged);
       window.removeEventListener("hopper:room-session-expired", sessionsChanged);
     };
-  }, [enabled, refreshDestinations]);
+  }, [enabled, refreshDestinations, shareError, shareId]);
 
   useEffect(() => {
     if (destination === "room") setTtlMinutes(ROOM_TTL_MINUTES);
@@ -223,7 +239,7 @@ export function useShareTarget(enabled = true) {
   }, []);
 
   const apiFor = useCallback((target: ShareDestination): ShareTransferApi => target === "room"
-    ? { ...roomItemsApi, maxFileBytes: appConfig.roomMaxFileBytes }
+    ? roomItemsApi
     : { ...itemsApi, maxFileBytes: appConfig.maxFileBytes }, []);
 
   const targetPath = useCallback((target: ShareDestination) => {
@@ -233,8 +249,18 @@ export function useShareTarget(enabled = true) {
     return code ? roomPath(code) : "/room";
   }, []);
 
-  const uploadFile = useCallback(async (api: ShareTransferApi, file: File, ttl: number, index: number, total: number) => {
-    if (file.size > api.maxFileBytes) throw new Error(`${file.name || "El archivo"} supera el límite de ${formatBytes(api.maxFileBytes)}.`);
+  const uploadFile = useCallback(async (api: ShareTransferApi, file: File, ttl: number, index: number, total: number, delivery: ActiveDelivery) => {
+    if (api.maxFileBytes && file.size > api.maxFileBytes) throw new Error(`${file.name || "El archivo"} supera el límite de ${formatBytes(api.maxFileBytes)}.`);
+    const prepared = delivery.preparedIds.get(index);
+    if (prepared) {
+      try {
+        return (await confirmWithRetry(api, prepared, ttl)).item.id;
+      } catch (error) {
+        const code = error && typeof error === "object" && "code" in error ? error.code : "";
+        if (code !== "upload-expired" && code !== "item-not-found") throw error;
+        delivery.preparedIds.delete(index);
+      }
+    }
     let uploadId = "";
     let uploaded = false;
     try {
@@ -243,8 +269,17 @@ export function useShareTarget(enabled = true) {
       uploadId = initialized.upload.id;
       const uploadUrl = initialized.upload.uploadUrl;
       if (!uploadId || !uploadUrl) throw new Error("Hopper no devolvió una URL de subida válida.");
-      await putWithRetry(api, file, uploadUrl, (value) => setProgress(`${index + 1}/${total} · ${value}% · ${file.name || "archivo"}`), initialized.upload.mimeType || file.type || "application/octet-stream");
+      await putWithRetry(api, file, uploadUrl, (value) => {
+        setProgress(`${index + 1}/${total} · ${value}% · ${file.name || "archivo"}`);
+        const now = Date.now();
+        if (delivery.destination === "room" && now - lastRoomActivity.current >= 30_000) {
+          lastRoomActivity.current = now;
+          void roomsApi.activity().catch(() => undefined);
+        }
+      }, initialized.upload.mimeType || file.type || "application/octet-stream");
       uploaded = true;
+      delivery.preparedIds.set(index, uploadId);
+      await persistDelivery();
       setProgress(`${index + 1}/${total} · 100% · Confirmando`);
       const confirmed = await confirmWithRetry(api, uploadId, ttl);
       if (!confirmed.item.id || confirmed.item.id !== uploadId) throw new Error("Hopper no confirmó correctamente el archivo compartido.");
@@ -263,14 +298,15 @@ export function useShareTarget(enabled = true) {
       }
       throw error;
     }
-  }, []);
+  }, [persistDelivery]);
 
   const canUseDestination = useCallback((target: ShareDestination) => target === "room" ? sessionStore.hasRoom() : sessionStore.hasPersonal(), []);
 
-  const send = useCallback(async (override: ShareDestination | "" = "") => {
+  const send = useCallback(async (override: ShareDestination | "" = "", explicitDestination = false) => {
     const currentPayload = payloadRef.current;
     if (!currentPayload || sendBusyRef.current) return false;
-    const hasContent = Boolean([currentPayload.title, currentPayload.text, currentPayload.url].filter(Boolean).join("\n").trim() || currentPayload.files.length > 0);
+    const text = sharedText(currentPayload);
+    const hasContent = Boolean(text || currentPayload.files.length > 0);
     if (!hasContent) return false;
     const target = override || destination;
     if (!target || !canUseDestination(target)) {
@@ -280,17 +316,21 @@ export function useShareTarget(enabled = true) {
       return false;
     }
 
-    if (pendingDeliveryRef.current && pendingDeliveryRef.current.destination !== target) {
-      const pending = pendingDeliveryRef.current.destination;
-      setMessage(pending === "room" ? "Este contenido ya comenzó a enviarse a la sala. Termina ese envío antes de cambiar de destino." : "Este contenido ya comenzó a enviarse a Mi espacio. Termina ese envío antes de cambiar de destino.");
-      setMessageKind("error");
-      refreshDestinations(pending);
-      return false;
+    const currentRoomId = target === "room" ? sessionStore.getRoom()?.roomId : undefined;
+    const currentRoomCode = currentRoomId ? sessionStore.getRoomCodes()[currentRoomId]?.code : undefined;
+    const pending = pendingDeliveryRef.current;
+    const changedDestination = pending && (pending.destination !== target || pending.roomId && pending.roomId !== currentRoomId);
+    if (changedDestination) {
+      if (!explicitDestination) {
+        setMessage("El envío quedó asociado a otro destino. Entra con su código o elige otra sala para volver a enviar los archivos originales.");
+        setMessageKind("error");
+        return false;
+      }
+      pendingDeliveryRef.current = null;
     }
 
     const api = apiFor(target);
     const ttl = target === "room" ? ROOM_TTL_MINUTES : PERSONAL_TTLS.includes(ttlMinutes) ? ttlMinutes : appConfig.defaultTtlMinutes || 5;
-    const text = [currentPayload.title, currentPayload.text, currentPayload.url].filter(Boolean).join("\n").trim();
     const files = currentPayload.files;
     sendBusyRef.current = true;
     const releaseTransfer = beginTransfer();
@@ -300,8 +340,11 @@ export function useShareTarget(enabled = true) {
     let completed = false;
 
     try {
-      if (!pendingDeliveryRef.current) pendingDeliveryRef.current = { destination: target, textId: "", fileIds: new Map() };
+      if (!pendingDeliveryRef.current) pendingDeliveryRef.current = { destination: target, roomId: "", roomCode: "", textId: "", fileIds: new Map(), preparedIds: new Map() };
       const delivery = pendingDeliveryRef.current;
+      delivery.roomId = currentRoomId || "";
+      delivery.roomCode = currentRoomCode || "";
+      await persistDelivery();
 
       if (text && !delivery.textId) {
         const created = await api.createText(text, ttl);
@@ -312,8 +355,9 @@ export function useShareTarget(enabled = true) {
 
       const pendingFiles = files.map((file, index) => ({ file, index })).filter(({ index }) => !delivery.fileIds.has(index));
       await runWithConcurrency(pendingFiles, appConfig.uploadConcurrency, async ({ file, index }) => {
-        const id = await uploadFile(api, file, ttl, index, files.length);
+        const id = await uploadFile(api, file, ttl, index, files.length, delivery);
         delivery.fileIds.set(index, id);
+        delivery.preparedIds.delete(index);
         await persistDelivery();
       });
 
@@ -321,7 +365,7 @@ export function useShareTarget(enabled = true) {
       const ids = [...(delivery.textId ? [delivery.textId] : []), ...delivery.fileIds.values()];
       setProgress("Comprobando el destino…");
       await verifyDelivered(api, ids);
-      await clearSharedPayload();
+      await clearSharedPayload(currentPayload);
       completed = true;
       pendingDeliveryRef.current = null;
       payloadRef.current = null;
@@ -329,7 +373,7 @@ export function useShareTarget(enabled = true) {
       setProgress("");
       setMessage("Contenido enviado y confirmado.");
       setMessageKind("success");
-      window.setTimeout(() => navigate(targetPath(target), { replace: true }), 350);
+      if (mounted.current) navigate(targetPath(target), { replace: true });
       return true;
     } catch (error) {
       await persistDelivery().catch(() => undefined);
@@ -351,13 +395,14 @@ export function useShareTarget(enabled = true) {
     const candidate = (overridePin || pin).replace(/\D/g, "").slice(0, 4);
     if (candidate.length !== 4) return;
     const currentPayload = payloadRef.current;
-    const hasPendingContent = Boolean(currentPayload && ([currentPayload.title, currentPayload.text, currentPayload.url].some(Boolean) || currentPayload.files.length > 0));
+    const hasPendingContent = Boolean(currentPayload && (sharedText(currentPayload) || currentPayload.files.length > 0));
     if (!hasPendingContent) {
       setMessage("No hay contenido compartido pendiente.");
       setMessageKind("error");
       return;
     }
     authBusyRef.current = true;
+    const releaseTransfer = beginTransfer();
     setAuthBusy(true);
     setPinMessage("");
     setPinKind("");
@@ -368,7 +413,7 @@ export function useShareTarget(enabled = true) {
         refreshDestinations("personal");
         setDirectSending(true);
         try {
-          await send("personal");
+          await send("personal", true);
         } finally {
           setDirectSending(false);
         }
@@ -387,13 +432,14 @@ export function useShareTarget(enabled = true) {
       setPinMessage(errorMessage(error, "No fue posible validar el PIN."));
       setPinKind("error");
     } finally {
+      releaseTransfer();
       authBusyRef.current = false;
       setAuthBusy(false);
     }
   }, [pin, refreshDestinations, send]);
 
   const submitRoom = useCallback(async () => {
-    if (authBusyRef.current) return;
+    if (authBusyRef.current || sendBusyRef.current || !payloadRef.current) return;
     const normalized = normalizeRoomCode(roomCode);
     setRoomCode(normalized);
     if (!isCompleteRoomCode(normalized)) {
@@ -402,6 +448,7 @@ export function useShareTarget(enabled = true) {
       return;
     }
     authBusyRef.current = true;
+    const releaseTransfer = beginTransfer();
     setAuthBusy(true);
     setRoomMessage("");
     setRoomKind("");
@@ -410,7 +457,7 @@ export function useShareTarget(enabled = true) {
       refreshDestinations("room");
       setDirectSending(true);
       try {
-        await send("room");
+        await send("room", true);
       } finally {
         setDirectSending(false);
       }
@@ -418,14 +465,16 @@ export function useShareTarget(enabled = true) {
       setRoomMessage(errorMessage(error, "No fue posible entrar a la sala."));
       setRoomKind("error");
     } finally {
+      releaseTransfer();
       authBusyRef.current = false;
       setAuthBusy(false);
     }
   }, [refreshDestinations, roomCode, send]);
 
   const createRoomAndSend = useCallback(async () => {
-    if (authBusyRef.current || sendBusyRef.current) return;
+    if (authBusyRef.current || sendBusyRef.current || !payloadRef.current) return;
     authBusyRef.current = true;
+    const releaseTransfer = beginTransfer();
     setAuthBusy(true);
     setRoomMessage("");
     setRoomKind("");
@@ -436,7 +485,7 @@ export function useShareTarget(enabled = true) {
       refreshDestinations("room");
       setDirectSending(true);
       try {
-        await send("room");
+        await send("room", true);
       } finally {
         setDirectSending(false);
       }
@@ -444,23 +493,49 @@ export function useShareTarget(enabled = true) {
       setRoomMessage(errorMessage(error, "No fue posible crear la sala."));
       setRoomKind("error");
     } finally {
+      releaseTransfer();
       authBusyRef.current = false;
       setAuthBusy(false);
     }
   }, [refreshDestinations, send]);
 
   const discard = useCallback(async () => {
-    await clearSharedPayload().catch(() => undefined);
+    const currentPayload = payloadRef.current;
+    if (currentPayload) await clearSharedPayload(currentPayload).catch(() => undefined);
     payloadRef.current = null;
     pendingDeliveryRef.current = null;
     setPayload(null);
     navigate("/", { replace: true });
   }, [navigate]);
 
+  const attachFiles = async (files: File[]) => {
+    if (!files.length || sendBusyRef.current || authBusyRef.current) return;
+    const current = payloadRef.current;
+    setReceivingFiles(true);
+    try {
+      if (current) {
+        const next = { ...current, files: [...current.files, ...files] };
+        await writeSharedPayload(next);
+        payloadRef.current = next;
+        setPayload(next);
+      } else {
+        const next = await receiveSharedPayload({ title: "", text: "", url: "", files });
+        navigate("/share?received=1&id=" + next.id, { replace: true });
+      }
+      setMessage("");
+      setMessageKind("");
+    } catch (error) {
+      setMessage(errorMessage(error, "No fue posible adjuntar los archivos."));
+      setMessageKind("error");
+    } finally {
+      setReceivingFiles(false);
+    }
+  };
+
   const summary = useMemo(() => {
     if (!payload) return [] as string[];
     const values: string[] = [];
-    const text = [payload.title, payload.text, payload.url].filter(Boolean).join("\n").trim();
+    const text = sharedText(payload);
     if (text) values.push(`Texto · ${text.length.toLocaleString("es-CO")} caracteres`);
     for (const file of payload.files) values.push(`${file.name || "Archivo compartido"} · ${formatBytes(file.size)}`);
     return values;
@@ -512,6 +587,8 @@ export function useShareTarget(enabled = true) {
     progress,
     authBusy,
     sendBusy,
+    receivingFiles,
+    attachFiles,
     directSending,
     hasPersonal: sessions.hasPersonal,
     hasRoom: sessions.hasRoom,

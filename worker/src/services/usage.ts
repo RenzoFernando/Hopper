@@ -169,6 +169,21 @@ export async function getRecentUsage(db: D1Database, days: number = 7) {
   return mapUsage(row);
 }
 
+export async function getDailyUsage(db: D1Database, days: number) {
+  const now = Date.now();
+  const dates = Array.from({ length: days }, (_, index) => usageDate(new Date(now - (days - index - 1) * 86_400_000)));
+  const result = await db.prepare(`
+    SELECT date, uploads_count, upload_bytes, deleted_bytes, failed_uploads, cleanup_failures
+    FROM usage_daily
+    WHERE date >= ?1 AND date <= ?2
+  `).bind(dates[0], dates.at(-1)).all<Record<string, unknown>>();
+  const byDate = new Map((result.results ?? []).map((row) => [String(row.date), mapUsage(row)]));
+  return dates.map((date) => {
+    const { uploadsCount, uploadBytes, deletedBytes, failedUploads, cleanupFailures } = byDate.get(date) ?? emptyUsage(date);
+    return { date, uploadsCount, uploadBytes, deletedBytes, failedUploads, cleanupFailures };
+  });
+}
+
 export async function clearUsageStatistics(db: D1Database) {
   const result = await db.prepare(`DELETE FROM usage_daily`).run();
   return { deletedRows: Number(result.meta?.changes || 0) };

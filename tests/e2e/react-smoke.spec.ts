@@ -137,6 +137,7 @@ async function seedPersonalSession(page: Page) {
 test("login, texto, archivo y logout funcionan en React", async ({ page }) => {
   await installApiMock(page);
   await page.goto("/");
+  await expect(page.getByRole("button", { name: "Desbloquear" })).toHaveCount(0);
   await page.locator("#pin-input").fill("1234");
   await expect(page).toHaveURL(/\/space$/);
   await expect(page.locator("#workspace-screen")).toBeVisible();
@@ -155,6 +156,8 @@ test("login, texto, archivo y logout funcionan en React", async ({ page }) => {
   expect((await completionRequest).postDataJSON()).toEqual({ ttlMinutes: 15 });
   await expect(page.locator("#item-list")).toContainText("prueba.txt");
   await expect(page.getByRole("heading", { name: "Bandeja" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Descargar TXT" })).toBeHidden();
+  await page.getByLabel("Más acciones para texto").click();
   await expect(page.getByRole("button", { name: "Descargar TXT" })).toBeVisible();
 
   await page.locator("#logout-button").click();
@@ -172,41 +175,35 @@ test("los textos admiten selección y descarga como TXT", async ({ page }) => {
   await expect(page.locator("#item-list")).toContainText("Contenido temporal de prueba");
   await page.locator(".bulk-select-all input").check();
   await expect(page.getByRole("button", { name: /Descargar selección \(1\)/ })).toBeVisible();
+  await page.getByLabel("Más acciones para texto").click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Descargar TXT" }).click();
   expect((await downloadPromise).suggestedFilename()).toMatch(/\.txt$/);
 });
 
-test("el compositor prioriza archivos y mantiene controles iconográficos accesibles", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("el compositor alterna formatos, conserva el borrador y muestra la caducidad en el menú", async ({ page }) => {
   await seedPersonalSession(page);
   await installApiMock(page);
   await page.goto("/space");
-  // Las pantallas privadas se cargan bajo demanda: esperar el montaje antes de medirlas.
-  await expect(page.locator("#text-input")).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".compose-text")).toBeVisible();
-  await expect(page.locator(".compose-files")).toBeVisible();
-  const widths = await page.evaluate(() => {
-    const text = document.querySelector<HTMLElement>(".compose-text");
-    const files = document.querySelector<HTMLElement>(".compose-files");
-    const input = document.querySelector<HTMLTextAreaElement>("#text-input");
-    if (!text || !files || !input) {
-      throw new Error("El compositor no está montado: no se puede medir su distribución.");
-    }
-    return {
-      text: text.getBoundingClientRect().width,
-      files: files.getBoundingClientRect().width,
-      resize: getComputedStyle(input).resize
-    };
-  });
-  expect(widths.text / (widths.text + widths.files)).toBeGreaterThan(0.32);
-  expect(widths.text / (widths.text + widths.files)).toBeLessThan(0.35);
-  expect(widths.resize).toBe("none");
-  await expect(page.getByRole("button", { name: "Enviar texto" })).toBeVisible();
-  await page.locator("#text-input").fill("Control de tiempo");
-  await page.locator("#send-button").click();
+  const text = page.locator("#text-input");
+  await text.fill("Control de tiempo");
+  await page.getByRole("button", { name: "Archivos", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Elegir archivos" })).toBeVisible();
+  await expect(text).toBeHidden();
+  await page.getByRole("button", { name: "Texto", exact: true }).click();
+  await expect(text).toHaveValue("Control de tiempo");
+  await page.getByRole("button", { name: "Enviar texto" }).click();
   await expect(page.locator(".expiry-countdown svg")).toBeVisible();
-  await expect(page.getByLabel("Editar tiempo de expiración")).toBeVisible();
+  const row = page.locator(".item-card").filter({ hasText: "Control de tiempo" });
+  const rowHeight = (await row.boundingBox())?.height;
+  await row.getByLabel("Más acciones para texto").click();
+  await expect(row.getByText("Editar caducidad", { exact: true })).toBeVisible();
+  await expect(row.getByLabel("Editar tiempo de expiración")).toBeVisible();
+  expect((await row.boundingBox())?.height).toBe(rowHeight);
+  await page.keyboard.press("Escape");
+  await expect(row.getByLabel("Editar tiempo de expiración")).toBeHidden();
+  await row.locator(".expiry-countdown").click();
+  await expect(row.getByLabel("Editar tiempo de expiración")).toBeHidden();
 });
 
 test("crear y entrar a una sala conserva el flujo legado", async ({ page }) => {
@@ -222,9 +219,15 @@ test("crear y entrar a una sala conserva el flujo legado", async ({ page }) => {
   await page.locator("#public-room-join").click();
   await expect(page).toHaveURL(/\/room\/AB-1234$/);
   await expect(page.locator("#workspace-screen")).toBeVisible();
-  await expect(page.locator("#room-name")).toHaveText("AB-1234");
+  await expect(page.locator("#room-name")).toHaveText("Sala AB-1234");
 
   await page.locator("#text-input").fill("Texto en sala");
+  await page.getByRole("button", { name: "Reglas de uso" }).click();
+  const rules = page.getByRole("dialog", { name: "Reglas de uso" });
+  await expect(rules).toBeVisible();
+  await rules.getByRole("button", { name: "Volver a la sala" }).click();
+  await expect(page).toHaveURL(/\/room\/AB-1234$/);
+  await expect(page.locator("#text-input")).toHaveValue("Texto en sala");
   await page.locator("#send-button").click();
   await expect(page.locator("#item-list")).toContainText("Texto en sala");
 });
@@ -235,7 +238,7 @@ test("Administración carga datos y ejecuta mantenimiento", async ({ page }) => 
   await page.goto("/admin");
   await expect(page.locator("#usage-storage")).not.toHaveText("—");
   await expect(page.locator("#admin-room-count")).toHaveText("1 / 3");
-  await expect(page.getByRole("link", { name: "Mi espacio", exact: true })).toHaveAttribute("href", "/space");
+  await expect(page.getByRole("link", { name: "Transferencias", exact: true })).toHaveAttribute("href", "/space");
   await expect(page.locator("#admin-logout-button")).toBeVisible();
 
   await page.locator("#cleanup-button").click();
@@ -312,7 +315,7 @@ test("Supercarga comparte el checkbox visual y evita recargas completas al naveg
   await expect(page.getByText("Inactiva", { exact: true })).toBeVisible();
 
   await page.evaluate(() => { (window as typeof window & { __hopperNavMarker?: boolean }).__hopperNavMarker = true; });
-  await page.getByRole("link", { name: "Mi espacio" }).click();
+  await page.getByRole("link", { name: "Transferencias" }).click();
   await expect(page).toHaveURL(/\/space$/);
   expect(await page.evaluate(() => (window as typeof window & { __hopperNavMarker?: boolean }).__hopperNavMarker)).toBe(true);
 });
@@ -392,7 +395,7 @@ test("los enlaces de navegación cambian también la pantalla y los textos HTTP(
   await expect(page.locator("#workspace-screen")).toHaveCount(0);
   expect(await page.evaluate(() => (window as typeof window & { __hopperNavMarker?: string }).__hopperNavMarker)).toBe("spa");
 
-  await page.getByRole("link", { name: "Mi espacio", exact: true }).click();
+  await page.getByRole("link", { name: "Transferencias", exact: true }).click();
   await expect(page).toHaveURL(/\/space$/);
   await expect(page.locator("#workspace-screen")).toBeVisible();
   await expect(page.locator("main.admin-main")).toHaveCount(0);
@@ -402,23 +405,28 @@ test("los enlaces de navegación cambian también la pantalla y los textos HTTP(
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Administración", exact: true })).toBeVisible();
   await expect(page.locator("#workspace-screen")).toHaveCount(0);
-  await page.getByRole("link", { name: "Mi espacio", exact: true }).click();
+  await page.getByRole("link", { name: "Transferencias", exact: true }).click();
   await expect(page.locator("#workspace-screen")).toBeVisible();
 
   await page.locator("#text-input").fill("Documentación https://example.com/hopper.");
   await page.locator("#send-button").click();
   const item = page.locator("#item-list .item-card").filter({ hasText: "Documentación" }).first();
   await expect(item.getByRole("link", { name: "https://example.com/hopper" })).toHaveAttribute("href", "https://example.com/hopper");
+  await item.getByLabel("Más acciones para texto").click();
   await expect(item.getByRole("link", { name: "Abrir enlace" })).toHaveAttribute("href", "https://example.com/hopper");
 });
 
 
-test("Share Target React confirma y limpia el payload antes de navegar", async ({ page }) => {
+for (const resume of [false, true]) test(resume
+  ? "Share Target confirma una subida preparada tras recargar sin volver a subirla"
+  : "Share Target confirma y limpia el payload antes de navegar", async ({ page }) => {
   await seedPersonalSession(page);
   await installApiMock(page);
   await page.goto("/share");
 
-  await page.evaluate(async () => {
+  let uploadAttempts = 0;
+  page.on("request", (request) => { if (request.method() === "PUT") uploadAttempts += 1; });
+  await page.evaluate(async (preparedId) => {
     const request = indexedDB.open("hopper-share-target-v1", 1);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onupgradeneeded = () => {
@@ -434,13 +442,14 @@ test("Share Target React confirma y limpia el payload antes de navegar", async (
         text: "Texto compartido",
         url: "",
         files: [new File(["hola"], "prueba.txt", { type: "text/plain" })],
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        ...(preparedId ? { delivery: { destination: "personal", textId: "", fileIds: {}, preparedIds: { 0: preparedId } } } : {})
       }, "pending");
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
     db.close();
-  });
+  }, resume ? uploadId : "");
 
   await page.reload();
   await expect(page.locator("#share-summary")).toContainText("Texto");
@@ -467,6 +476,7 @@ test("Share Target React confirma y limpia el payload antes de navegar", async (
     return value;
   });
   expect(pending).toBeNull();
+  expect(uploadAttempts).toBe(resume ? 0 : 1);
 });
 
 test("Share Target envía automáticamente al completar el PIN", async ({ page }) => {
@@ -524,16 +534,15 @@ test("Share Target puede crear una sala y enviar sin perder el payload", async (
 });
 
 
-test("PWA móvil conserva títulos de igual jerarquía y botones compactos", async ({ page }) => {
-  await page.setViewportSize({width:390,height:844});
+test("en móvil se ven las acciones del compositor sin desbordar la pantalla", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => { window.__HOPPER_VISUAL_TEST__ = true; });
   await page.goto("/space");
-  await expect(page.getByRole("heading", {name:"Enviar",exact:true})).toBeVisible();
-  await expect(page.getByRole("heading", {name:"Bandeja",exact:true})).toBeVisible();
-  const sizes=await page.evaluate(()=>({send:getComputedStyle(document.querySelector(".composer-heading h1")!).fontSize,inbox:getComputedStyle(document.querySelector(".recent-header h2")!).fontSize,caption:getComputedStyle(document.querySelector("#send-files-button .send-caption")!).display}));
-  expect(sizes.send).toBe(sizes.inbox);
-  expect(sizes.caption).toBe("none");
-  await expect(page.getByRole("button",{name:"Enviar archivos"})).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Envío", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bandeja", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Archivos", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Enviar archivos" })).toHaveText("Enviar archivos");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test("Administración expone el acceso a Supercarga", async ({page})=>{

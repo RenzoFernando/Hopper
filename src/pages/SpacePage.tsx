@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { sessionStore } from "../api/client";
 import { itemsApi } from "../api/items";
 import { AppFooter } from "../components/layout/AppFooter";
-import { AppHeader } from "../components/layout/AppHeader";
+import { AppHeader, LogoutIcon } from "../components/layout/AppHeader";
 import { TransferWorkspace } from "../components/transfers/TransferWorkspace";
 import { usePwa } from "../hooks/usePwa";
 import { appConfig } from "../lib/config";
@@ -44,9 +44,14 @@ export function SpacePage() {
 
   return <>
     <div className="app-shell">
-      <AppHeader variant="home" authenticated={hasSession} syncLabel={sync.label} syncVariant={sync.variant} installVisible={pwa.installVisible} updateVisible={pwa.updateVisible} onInstall={() => { void pwa.install(); }} onUpdate={pwa.update} onLogout={goHome} />
+      <AppHeader variant="home" authenticated={hasSession} installVisible={pwa.installVisible} updateVisible={pwa.updateVisible} onInstall={() => { void pwa.install(); }} onUpdate={pwa.update} />
       <main className="app-main" id="app-main">
-        <section className="workspace-screen screen" id="workspace-screen" hidden={!hasSession} aria-labelledby="workspace-title"><TransferWorkspace api={itemsApi} queryKey="personal" enabled={hasSession && !visual} maxFileBytes={appConfig.maxFileBytes} defaultTtlMinutes={appConfig.defaultTtlMinutes} ttlOptions={[...PERSONAL_TTL_OPTIONS]} pollIntervalMs={appConfig.pollIntervalMs} uploadConcurrency={appConfig.uploadConcurrency} onUnauthorized={goHome} onSyncChange={updateSync} emptyTitle="La bandeja está vacía" emptyCopy="Envía texto o archivos y aparecerán aquí en los demás dispositivos." /></section>
+        <section className="workspace-screen screen" id="workspace-screen" hidden={!hasSession} aria-labelledby="transfer-title"><TransferWorkspace heading={
+          <header className="workspace-heading">
+            <div><h1 id="transfer-title">Transferencias</h1><p>Bandeja privada del administrador.</p></div>
+            <div className="page-actions"><span className={`sync-state ${sync.variant ? `is-${sync.variant}` : ""}`.trim()} id="sync-state" aria-live="polite">{sync.label}</span><button className="secondary-button" type="button" id="logout-button" onClick={goHome}><LogoutIcon />Cerrar sesión</button></div>
+          </header>
+        } api={itemsApi} queryKey="personal" enabled={hasSession && !visual} maxFileBytes={appConfig.maxFileBytes} defaultTtlMinutes={appConfig.defaultTtlMinutes} ttlOptions={[...PERSONAL_TTL_OPTIONS]} pollIntervalMs={appConfig.pollIntervalMs} uploadConcurrency={appConfig.uploadConcurrency} onUnauthorized={goHome} onSyncChange={updateSync} emptyTitle="La bandeja está vacía" emptyCopy="Envía texto o archivos y aparecerán aquí en los demás dispositivos." /></section>
       </main>
     </div>
     <AppFooter />

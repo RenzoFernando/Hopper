@@ -3,9 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { sessionStore } from "../api/client";
 import { roomsApi } from "../api/rooms";
 import { AppFooter } from "../components/layout/AppFooter";
-import { AppHeader } from "../components/layout/AppHeader";
+import { AppHeader, LogoutIcon, ShareIcon } from "../components/layout/AppHeader";
 import { RoomCodeInput } from "../components/rooms/RoomCodeInput";
 import { RoomWorkspace } from "../components/rooms/RoomWorkspace";
+import { ClockIcon, CopyIcon } from "../components/transfers/icons";
 import { ToastRegion } from "../components/ui/ToastRegion";
 import { useNow } from "../hooks/useNow";
 import { useToasts } from "../hooks/useToasts";
@@ -15,6 +16,7 @@ import { roomPath, roomUrl } from "../lib/navigation";
 import { isCompleteRoomCode, normalizeRoomCode } from "../lib/room-code";
 import { isVisualTestRuntime } from "../lib/runtime";
 import type { Room } from "../schemas/room";
+import { RulesContent } from "./RulesPage";
 
 export function RoomPage() {
   const navigate = useNavigate();
@@ -31,11 +33,17 @@ export function RoomPage() {
   const initializedInvite = useRef("");
   const lastActivityAt = useRef(0);
   const activityPromise = useRef<Promise<unknown> | null>(null);
+  const rulesDialog = useRef<HTMLDialogElement>(null);
+  const [showRules, setShowRules] = useState(false);
+
+  useEffect(() => {
+    if (showRules) rulesDialog.current?.showModal();
+  }, [showRules]);
 
   const rememberedCode = useCallback((roomId: string) => sessionStore.getRoomCodes()[roomId]?.code || "", []);
   const leaveToHome = useCallback(() => {
     sessionStore.clearRoom();
-    navigate("/", { replace: true });
+    navigate("/", { replace: true, state: { showHome: true } });
   }, [navigate]);
 
   const markActivity = useCallback((force = false) => {
@@ -161,12 +169,24 @@ export function RoomPage() {
   const active = Boolean(room);
   return <>
     <div className="app-shell">
-      <AppHeader variant="room" authenticated={active} roomCode={code} roomExpiry={room ? formatCountdown(room.expiresAt, now) : "--:--"} onShareRoom={() => { void shareRoom(); }} onLeaveRoom={leaveToHome} />
+      <AppHeader variant="room" {...(active ? { onOpenRules: () => setShowRules(true) } : {})} />
       <main className="app-main">
         <section className="auth-screen screen" id="room-join-screen" hidden={active} aria-labelledby="room-join-title"><div className="auth-content room-join-content"><img className="auth-logo" src="/assets/favicon.svg" alt="" /><p className="eyebrow">SALA</p><h1 id="room-join-title">Entrar a una sala</h1><form className="pin-form room-code-form" id="room-form" noValidate onSubmit={(event) => { event.preventDefault(); void joinRoom(); }}><label htmlFor="room-code-input">Código</label><div className="pin-field"><RoomCodeInput id="room-code-input" value={code} autoFocus onChange={(value) => { setCode(value); setMessage(""); setMessageKind(""); }} disabled={joining} /><span className="pin-loader" id="room-loader" hidden={!joining} aria-hidden="true" /></div><button className="primary-button" type="submit" disabled={joining}>Entrar</button></form><p className={`form-message ${messageKind ? `is-${messageKind}` : ""}`.trim()} id="room-message" aria-live="polite" hidden={!message}>{message}</p><a className="auth-secondary-link" href="/">Volver</a></div></section>
-        <RoomWorkspace room={room} active={active} onUnauthorized={leaveToHome} onActivity={() => markActivity(false)} toastController={toasts} />
+        <RoomWorkspace room={room} active={active} onUnauthorized={leaveToHome} onActivity={markActivity} toastController={toasts} heading={room && <header className="workspace-heading room-workspace-heading">
+          <div className="room-title"><h1 id="room-name">Sala {code || "pública"}</h1><p>Quien tenga el código puede ver y enviar contenido.</p></div>
+          <span className="room-expiry" id="room-expiry"><ClockIcon />Cierra en {formatCountdown(room.expiresAt, now)}</span>
+          <div className="page-actions">
+            {code && <button className="secondary-button" type="button" onClick={() => { void copyTextToClipboard(code).then(() => toasts.showToast("Código copiado.", "success"), () => toasts.showToast("No fue posible copiar el código.", "error")); }}><CopyIcon />Copiar código</button>}
+            {code && <button className="secondary-button" type="button" id="share-room-button" onClick={() => { void shareRoom(); }}><ShareIcon />Compartir</button>}
+            <button className="secondary-button" type="button" id="leave-room-button" onClick={leaveToHome}><LogoutIcon />Salir</button>
+          </div>
+        </header>} />
       </main>
       {!active && <ToastRegion toasts={toasts.toasts} />}
+      {showRules && <dialog ref={rulesDialog} className="room-rules-dialog" aria-labelledby="room-rules-title" onClose={() => setShowRules(false)}>
+        <header className="dialog-header"><h2 id="room-rules-title">Reglas de uso</h2><button type="button" className="secondary-button" autoFocus onClick={() => rulesDialog.current?.close()}>Volver a la sala</button></header>
+        <div className="room-rules-body"><RulesContent /></div>
+      </dialog>}
     </div>
     <AppFooter />
   </>;

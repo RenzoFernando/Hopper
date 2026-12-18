@@ -195,10 +195,25 @@ export function uploadToSignedUrl(
   signal?: AbortSignal
 ) {
   return new Promise<void>((resolve, reject) => {
+    const aborted = () => new ApiError("La subida fue cancelada.", { code: "upload-aborted" });
+    if (signal?.aborted) {
+      reject(aborted());
+      return;
+    }
     const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    let idleTimer: number;
+    const resetIdleTimer = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        reject(new ApiError("La conexión dejó de responder durante la subida.", { status: 408, code: "storage-upload-error" }));
+        xhr.abort();
+      }, 90_000);
+    };
     xhr.open("PUT", uploadUrl, true);
     xhr.setRequestHeader("Content-Type", contentType || file.type || "application/octet-stream");
     xhr.upload.addEventListener("progress", (event) => {
+      resetIdleTimer();
       if (event.lengthComputable) onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
     });
     xhr.addEventListener("load", () => {
@@ -210,15 +225,14 @@ export function uploadToSignedUrl(
       reject(new ApiError(`El almacenamiento rechazó la subida (${xhr.status}).`, { status: xhr.status, code: "storage-upload-error" }));
     });
     xhr.addEventListener("error", () => reject(new ApiError("La subida al almacenamiento se interrumpió.", { code: "storage-upload-error" })));
-    xhr.addEventListener("abort", () => reject(new ApiError("La subida fue cancelada.", { code: "upload-aborted" })));
-    if (signal) {
-      if (signal.aborted) {
-        xhr.abort();
-        return;
-      }
-      signal.addEventListener("abort", () => xhr.abort(), { once: true });
-    }
+    xhr.addEventListener("abort", () => reject(aborted()));
+    xhr.addEventListener("loadend", () => {
+      window.clearTimeout(idleTimer);
+      signal?.removeEventListener("abort", abort);
+    });
+    signal?.addEventListener("abort", abort, { once: true });
     xhr.send(file);
+    resetIdleTimer();
   });
 }
 

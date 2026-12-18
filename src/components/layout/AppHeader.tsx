@@ -1,25 +1,16 @@
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
+import { FileIcon, RulesIcon } from "../transfers/icons";
 
 type AppHeaderVariant = "home" | "room" | "admin" | "simple";
-
-type SyncVariant = "" | "busy" | "offline" | "ok";
 
 type AppHeaderProps = {
   variant?: AppHeaderVariant;
   authenticated?: boolean;
-  syncLabel?: string;
-  syncVariant?: SyncVariant;
   installVisible?: boolean;
   updateVisible?: boolean;
-  roomCode?: string;
-  roomExpiry?: string;
   onInstall?: () => void;
   onUpdate?: () => void;
-  onLogout?: () => void;
-  onShareRoom?: () => void;
-  onLeaveRoom?: () => void;
-  onRefreshAdmin?: () => void;
-  adminRefreshing?: boolean;
+  onOpenRules?: () => void;
 };
 
 function SettingsIcon() {
@@ -63,7 +54,7 @@ function ShareIcon() {
 
 function Brand({ homeLabel }: { homeLabel: string }) {
   return (
-    <Link className="brand" to="/" aria-label={homeLabel}>
+    <Link className="brand" to="/" state={{ showHome: true }} aria-label={homeLabel}>
       <img className="brand-mark" src="/assets/favicon.svg" alt="" />
       <span className="brand-name">HOPPER</span>
     </Link>
@@ -73,35 +64,27 @@ function Brand({ homeLabel }: { homeLabel: string }) {
 export function AppHeader({
   variant = "simple",
   authenticated = false,
-  syncLabel = "Sincronizado",
-  syncVariant = "",
   installVisible = false,
   updateVisible = false,
-  roomCode,
-  roomExpiry = "--:--",
   onInstall,
   onUpdate,
-  onLogout,
-  onShareRoom,
-  onLeaveRoom,
-  onRefreshAdmin,
-  adminRefreshing = false
+  onOpenRules
 }: AppHeaderProps) {
   if (variant === "home") {
     return (
       <header className="site-header">
         <Brand homeLabel="Hopper — transferencia temporal" />
         <nav className="public-nav" id="public-nav" aria-label="Accesos de Hopper" hidden={authenticated}>
+          <NavLink className="hopper-nav-link" to="/" state={{ showHome: true }} end><HomeIcon />Inicio</NavLink>
+          <RulesLink />
           <button className="header-link header-button" id="install-button" type="button" hidden={!installVisible} onClick={onInstall}>Instalar</button>
           <button className="icon-button info-icon-button" id="update-button" type="button" aria-label="Actualizar Hopper" title="Actualizar" hidden={!updateVisible} onClick={onUpdate}><RefreshIcon /></button>
         </nav>
-        <div className="header-session" id="header-session" hidden={!authenticated}>
-          <span className={`sync-state ${syncVariant ? `is-${syncVariant}` : ""}`.trim()} id="sync-state" aria-live="polite">{syncLabel}</span>
-          <Link className="icon-button info-icon-button admin-nav-icon" to="/admin" aria-label="Administración" title="Administración"><SettingsIcon /></Link>
+        <nav className="header-session hopper-nav" id="header-session" aria-label="Accesos de administrador" hidden={!authenticated}>
+          <PrivateLinks />
           <button className="header-link header-button" id="install-button-session" type="button" hidden={!installVisible} onClick={onInstall}>Instalar</button>
           <button className="icon-button info-icon-button" id="update-button-session" type="button" aria-label="Actualizar Hopper" title="Actualizar" hidden={!updateVisible} onClick={onUpdate}><RefreshIcon /></button>
-          <button className="icon-button logout-button" id="logout-button" type="button" aria-label="Salir" title="Salir" onClick={onLogout}><LogoutIcon /></button>
-        </div>
+        </nav>
       </header>
     );
   }
@@ -110,12 +93,12 @@ export function AppHeader({
     return (
       <header className="site-header">
         <Brand homeLabel="Volver a Hopper" />
-        <div className="header-session" id="header-session" hidden={!authenticated}>
-          <span className="room-header-code" id="room-name">{roomCode || "SALA"}</span>
-          <span className="room-expiry" id="room-expiry" aria-label="Tiempo restante">{roomExpiry}</span>
-          <button className="icon-button info-icon-button" id="share-room-button" type="button" aria-label="Compartir sala" title="Compartir sala" hidden={roomCode === ""} onClick={onShareRoom}><ShareIcon /></button>
-          <button className="icon-button logout-button" id="leave-room-button" type="button" aria-label="Salir de la sala" title="Salir de la sala" onClick={onLeaveRoom}><LogoutIcon /></button>
-        </div>
+        <nav className="hopper-nav" aria-label="Accesos de Hopper">
+          <NavLink className="hopper-nav-link" to="/" state={{ showHome: true }} end><HomeIcon />Inicio</NavLink>
+          {onOpenRules
+            ? <button type="button" className="hopper-nav-link header-button" aria-haspopup="dialog" onClick={onOpenRules}><RulesIcon />Reglas de uso</button>
+            : <RulesLink />}
+        </nav>
       </header>
     );
   }
@@ -124,14 +107,24 @@ export function AppHeader({
     return (
       <header className="site-header">
         <Brand homeLabel="Volver a Hopper" />
-        <div className="header-session">
-          <Link className="icon-button info-icon-button" to="/space" aria-label="Mi espacio" title="Mi espacio"><HomeIcon /></Link>
-          <button className={`icon-button refresh-button${adminRefreshing ? " is-spinning" : ""}`} id="admin-refresh-button" type="button" aria-label="Actualizar panel" title="Actualizar" disabled={adminRefreshing} onClick={onRefreshAdmin}><RefreshIcon /></button>
-          <button className="icon-button logout-button" id="admin-logout-button" type="button" aria-label="Salir" title="Salir" onClick={onLogout}><LogoutIcon /></button>
-        </div>
+        <nav className="hopper-nav" aria-label="Accesos de administrador"><PrivateLinks /></nav>
       </header>
     );
   }
 
-  return <header className="site-header"><Brand homeLabel="Volver a Hopper" /></header>;
+  return <header className="site-header"><Brand homeLabel="Volver a Hopper" /><nav className="hopper-nav" aria-label="Accesos de Hopper"><NavLink className="hopper-nav-link" to="/" state={{ showHome: true }} end><HomeIcon />Inicio</NavLink><RulesLink /></nav></header>;
 }
+
+function RulesLink() {
+  return <NavLink className="hopper-nav-link" to="/reglas"><RulesIcon />Reglas de uso</NavLink>;
+}
+
+function PrivateLinks() {
+  return <>
+    <NavLink className="hopper-nav-link" to="/space"><FileIcon />Transferencias</NavLink>
+    <NavLink className="hopper-nav-link" to="/admin"><SettingsIcon />Administración</NavLink>
+    <RulesLink />
+  </>;
+}
+
+export { LogoutIcon, RefreshIcon, ShareIcon, SettingsIcon };

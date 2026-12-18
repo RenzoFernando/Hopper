@@ -115,11 +115,18 @@ export function recoveryRecordStatus(record: RecoveryRecord | null | undefined, 
   return "valid";
 }
 
-async function sendRecoveryEmail(env: Env, recoveryUrl: string, client: ClientInfo, tokenId: string): Promise<void> {
-  const apiKey = normalizeText(env.RESEND_API_KEY);
-  const recipient = normalizeText(env.RECOVERY_EMAIL);
+export function recoveryMailConfig(env: Env) {
   const sender = normalizeText(env.RESEND_FROM_EMAIL) || "Hopper <onboarding@resend.dev>";
+  return {
+    apiKey: normalizeText(env.RESEND_API_KEY),
+    recipient: normalizeText(env.RECOVERY_EMAIL),
+    sender,
+    testSender: /@resend\.dev\b/i.test(sender)
+  };
+}
 
+async function sendRecoveryEmail(env: Env, recoveryUrl: string, client: ClientInfo, tokenId: string): Promise<void> {
+  const { apiKey, recipient, sender } = recoveryMailConfig(env);
   if (!apiKey || !recipient) {
     throw new HttpError(503, "recovery-not-configured", "La recuperación por correo no está configurada.");
   }

@@ -39,5 +39,11 @@ export function RoomCodeInput({ id, value, onChange, disabled = false, ariaLabel
     }
   };
 
-  return <input id={id} type="text" inputMode="text" maxLength={7} pattern="[A-Za-z]{2}-[0-9]{4}" autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} aria-label={ariaLabel} placeholder="XX-0000" value={value} disabled={disabled} autoFocus={autoFocus} onChange={handleChange} onKeyDown={handleKeyDown} />;
+  return <input id={id} type="text" inputMode="text" maxLength={7} pattern="[A-Za-z]{2}-[0-9]{4}" autoComplete="off" autoCapitalize="characters" enterKeyHint="go" spellCheck={false} aria-label={ariaLabel} placeholder="XX-0000" value={value} disabled={disabled} autoFocus={autoFocus} onChange={handleChange} onKeyDown={handleKeyDown} onPaste={(event) => {
+    const clipboard = event.clipboardData.getData("text").trim();
+    const code = /(?:^|[\s/])([A-Z]{2}-[0-9]{4})(?=$|[\s/?#])/i.exec(clipboard)?.[1];
+    if (!code) return;
+    event.preventDefault();
+    onChange(code.toUpperCase());
+  }} />;
 }

@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { formatBytes, ttlLabel } from "../../lib/format";
 import type { SelectedFileEntry } from "../../features/transfers/types";
 import { TransferQueue } from "./TransferQueue";
-import { SendIcon, UploadIcon } from "./icons";
+import { ClockIcon, FileIcon, FolderIcon, SendIcon, TextIcon, UploadIcon } from "./icons";
 
 type Props = {
   text: string;
@@ -14,6 +14,8 @@ type Props = {
   sending: boolean;
   dragging: boolean;
   roomMode?: boolean;
+  mode: "text" | "files";
+  onModeChange: (mode: "text" | "files") => void;
   onTextChange: (value: string) => void;
   onTtlChange: (value: number) => void;
   onAddFiles: (files: FileList | File[]) => void;
@@ -28,6 +30,7 @@ type Props = {
 
 export function Composer(props: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const { mode } = props;
   const pasteFiles = (event: ClipboardEvent<HTMLElement>) => {
     const files = Array.from(event.clipboardData.files || []);
     if (files.length > 0) props.onPasteFiles(files);
@@ -36,10 +39,13 @@ export function Composer(props: Props) {
       if (itemFiles.length > 0) props.onPasteFiles(itemFiles);
     }
   };
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+  const onDrop = (event: DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.files.length) return;
     event.preventDefault();
     props.onDragging(false);
-    if (!props.sending && event.dataTransfer.files.length > 0) props.onAddFiles(event.dataTransfer.files);
+    if (!props.sending) {
+      props.onAddFiles(event.dataTransfer.files);
+    }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -47,31 +53,32 @@ export function Composer(props: Props) {
       props.onSendText();
     }
   };
-  const filesReady = props.selectedFiles.length > 0 && props.selectedFiles.every((entry) => entry.status === "listo");
   const readyCount = props.selectedFiles.filter((entry) => entry.status === "listo").length;
 
   return (
-    <section className={`composer-card ${props.sending ? "is-sending" : ""}`.trim()} aria-labelledby="workspace-title">
+    <section className={`composer-card ${props.sending ? "is-sending" : ""}`.trim()} aria-labelledby="workspace-title" onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDrop={onDrop}>
       <div className="composer-heading">
-        <h1 id="workspace-title">Enviar</h1>
-        {!props.roomMode && <label className="ttl-field ttl-field-inline" htmlFor="ttl-select"><span>Expira en</span><select id="ttl-select" name="ttl" value={props.ttlMinutes} disabled={props.sending} onChange={(event) => props.onTtlChange(Number(event.target.value))}>{props.ttlOptions.map((minutes) => <option value={minutes} key={minutes}>{ttlLabel(minutes)}</option>)}</select></label>}
+        <h2 id="workspace-title">Envío</h2>
+        <div className="compose-modes" aria-label="Tipo de envío">
+          <button type="button" aria-pressed={mode === "text"} onClick={() => props.onModeChange("text")} disabled={props.sending}><TextIcon />Texto</button>
+          <button type="button" aria-pressed={mode === "files"} onClick={() => props.onModeChange("files")} disabled={props.sending}><FileIcon />Archivos{props.selectedFiles.length > 0 && ` (${props.selectedFiles.length})`}</button>
+        </div>
+        {props.roomMode ? <span className="compose-room-ttl"><ClockIcon />Hasta {props.ttlMinutes} min</span> : <label className="ttl-field ttl-field-inline" htmlFor="ttl-select"><span>Expira en</span><select id="ttl-select" name="ttl" value={props.ttlMinutes} disabled={props.sending} onChange={(event) => props.onTtlChange(Number(event.target.value))}>{props.ttlOptions.map((minutes) => <option value={minutes} key={minutes}>{ttlLabel(minutes)}</option>)}</select></label>}
       </div>
       <div className="compose-panels">
-        <section className="compose-panel compose-text" aria-label="Enviar texto">
-          <div className="compose-panel-heading"><h2>Texto</h2><span>Ctrl + Enter para enviar</span></div>
+        <section className="compose-panel compose-text" aria-label="Enviar texto" hidden={mode !== "text"}>
           <label className="sr-only" htmlFor="text-input">Texto o código</label>
-          <textarea id="text-input" rows={3} maxLength={250000} placeholder="Pega tu texto aquí…" value={props.text} disabled={props.sending} onChange={(event) => props.onTextChange(event.target.value)} onKeyDown={onKeyDown} onPaste={pasteFiles} />
+          <textarea id="text-input" rows={3} maxLength={250000} placeholder="Escribe o pega un texto…" value={props.text} disabled={props.sending} onChange={(event) => props.onTextChange(event.target.value)} onKeyDown={onKeyDown} onPaste={pasteFiles} />
           <div className="composer-actions"><button className="primary-button send-button" id="send-button" type="button" title="Enviar texto" aria-label="Enviar texto" disabled={props.sending || !props.text.trim()} onClick={props.onSendText}><SendIcon /><span className="send-caption">{props.sending ? "Procesando…" : "Enviar texto"}</span></button></div>
         </section>
-        <section className="compose-panel compose-files" aria-label="Enviar archivos">
-          <div className="compose-panel-heading"><h2>Archivos</h2><span>{props.selectedFiles.length ? `${readyCount} de ${props.selectedFiles.length} preparados` : "Se suben al adjuntarlos"}</span></div>
-          <div className={`drop-zone ${props.dragging ? "is-dragging" : ""} ${props.sending ? "is-disabled" : ""}`.trim()} id="drop-zone" tabIndex={0} role="button" aria-label="Adjuntar archivos" aria-disabled={props.sending} onClick={() => { if (!props.sending) inputRef.current?.click(); }} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && !props.sending) { event.preventDefault(); inputRef.current?.click(); } }} onDragEnter={(event) => { event.preventDefault(); props.onDragging(true); }} onDragOver={(event) => { event.preventDefault(); props.onDragging(true); }} onDragLeave={(event) => { event.preventDefault(); props.onDragging(false); }} onDrop={onDrop}>
-            <input ref={inputRef} id="file-input" type="file" multiple hidden disabled={props.sending} onChange={(event) => { if (event.target.files) props.onAddFiles(event.target.files); event.target.value = ""; }} />
-            <div className="drop-copy"><UploadIcon /><span><strong>Adjunta archivos</strong> o arrástralos aquí</span></div>
-            <span className="drop-limit" id="drop-limit">Máx. {formatBytes(props.maxFileBytes)}</span>
+        <section className="compose-panel compose-files" aria-label="Enviar archivos" hidden={mode !== "files"}>
+          <div className={`drop-zone ${props.dragging ? "is-dragging" : ""} ${props.sending ? "is-disabled" : ""}`.trim()} id="drop-zone" onDragEnter={() => props.onDragging(true)} onDragLeave={() => props.onDragging(false)}>
+            <input ref={inputRef} id="file-input" type="file" multiple hidden disabled={props.sending} onChange={(event) => { if (event.target.files?.length) props.onAddFiles(event.target.files); event.target.value = ""; }} />
+            <div className="drop-copy"><UploadIcon /><span><strong>Arrastra archivos aquí</strong><small id="drop-limit">Hasta {formatBytes(props.maxFileBytes)} por archivo</small></span></div>
+            <button type="button" className="secondary-button" disabled={props.sending} onClick={() => inputRef.current?.click()}><FolderIcon />Elegir archivos</button>
           </div>
           <TransferQueue entries={props.selectedFiles} onRemove={props.onRemove} onCancel={props.onCancel} onRetry={props.onRetry} />
-          <div className="composer-actions"><button className="primary-button send-button" id="send-files-button" type="button" title="Publicar archivos preparados" aria-label="Enviar archivos" disabled={props.sending || !filesReady} onClick={props.onSendFiles}><SendIcon /><span className="send-caption">{props.sending ? "Procesando…" : `Enviar archivos${filesReady ? ` (${readyCount})` : ""}`}</span></button></div>
+          <div className="composer-actions"><button className="primary-button send-button" id="send-files-button" type="button" title="Publicar archivos preparados" aria-label="Enviar archivos" disabled={props.sending || readyCount === 0} onClick={props.onSendFiles}><SendIcon /><span className="send-caption">{props.sending ? "Procesando…" : `Enviar archivos${readyCount ? ` (${readyCount})` : ""}`}</span></button></div>
         </section>
       </div>
     </section>

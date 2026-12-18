@@ -5,6 +5,7 @@ import { healthResponseSchema, criticalJson } from "./schemas/responses.ts";
 import { maybeReconcileStorage } from "./services/admin.ts";
 import { cleanupRateLimits } from "./services/security.ts";
 import { cleanupUsageStatistics } from "./services/usage.ts";
+import { recoveryMailConfig } from "./services/recovery.ts";
 import { registerAdminRoutes } from "./routes/admin.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import type { HopperContext, HopperHonoEnv } from "./routes/common.ts";
@@ -37,16 +38,19 @@ app.use("/api/*", async (c: HopperContext, next: Next) => {
   await next();
 });
 
-app.get("/health", (c: HopperContext) => criticalJson(healthResponseSchema, {
-  ok: true,
-  service: "hopper-api",
-  configured: {
-    d1: Boolean(c.env.DB),
-    b2Bucket: Boolean(c.env.B2_BUCKET_NAME && c.env.B2_ENDPOINT),
-    b2Signing: Boolean(c.env.B2_KEY_ID && c.env.B2_APPLICATION_KEY),
-    recoveryEmail: Boolean(c.env.RECOVERY_EMAIL)
-  }
-}, 200, responseOrigin(c)));
+app.get("/health", (c: HopperContext) => {
+  const mail = recoveryMailConfig(c.env);
+  return criticalJson(healthResponseSchema, {
+    ok: true,
+    service: "hopper-api",
+    configured: {
+      d1: Boolean(c.env.DB),
+      b2Bucket: Boolean(c.env.B2_BUCKET_NAME && c.env.B2_ENDPOINT),
+      b2Signing: Boolean(c.env.B2_KEY_ID && c.env.B2_APPLICATION_KEY),
+      recoveryEmail: Boolean(mail.recipient && mail.apiKey)
+    }
+  }, 200, responseOrigin(c));
+});
 
 registerAuthRoutes(app);
 registerItemRoutes(app);

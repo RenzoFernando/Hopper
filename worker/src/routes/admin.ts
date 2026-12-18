@@ -26,6 +26,7 @@ import {
   reconcileStorage,
   resetAdminSystem
 } from "../services/admin.ts";
+import { roomLimitsSchema, saveRoomLimits } from "../services/room-limits.ts";
 import { issueRoomSession, listActiveRooms } from "../services/rooms.ts";
 import {
   isValidPin,
@@ -48,6 +49,13 @@ export function registerAdminRoutes(app: HopperApp): void {
     await authorizePersonal(c, "admin-usage", 30, 60);
     const result = await getAdminUsage(c.env);
     return criticalJson(adminUsageResponseSchema, { ok: true, ...result }, 200, responseOrigin(c));
+  });
+
+  app.patch("/api/admin/room-limits", async (c: HopperContext) => {
+    await authorizePersonal(c, "admin-room-limits", 12, 60);
+    const limits = await parseJsonBody(c.req.raw, roomLimitsSchema);
+    await saveRoomLimits(c.env.DB, limits);
+    return criticalJson(operationResponseSchema, { ok: true }, 200, responseOrigin(c));
   });
 
   app.get("/api/admin/health", async (c: HopperContext) => {

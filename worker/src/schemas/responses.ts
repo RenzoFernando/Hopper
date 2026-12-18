@@ -143,6 +143,7 @@ export const adminUsageResponseSchema = z.object({
   }).passthrough(),
   today: usagePeriodSchema,
   last7Days: usagePeriodSchema,
+  daily: z.array(usagePeriodSchema.extend({ date: z.string() })),
   rooms: z.object({ active: z.number(), maximum: z.number() }).passthrough(),
   limits: z.object({
     maxFileBytes: z.number(),

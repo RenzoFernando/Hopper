@@ -8,7 +8,8 @@ import { TestD1 } from "./d1-test-helper.js";
 const baseline = readFileSync(new URL("../worker/migrations/0001_baseline.sql", import.meta.url), "utf8");
 const tuning = readFileSync(new URL("../worker/migrations/0002_product_tuning.sql", import.meta.url), "utf8");
 const exclusive = readFileSync(new URL("../worker/migrations/0003_exclusive_transfer.sql", import.meta.url), "utf8");
-const schema = `${baseline}\n${tuning}\n${exclusive}`;
+const roomLimits = readFileSync(new URL("../worker/migrations/0004_room_limits.sql", import.meta.url), "utf8");
+const schema = `${baseline}\n${tuning}\n${exclusive}\n${roomLimits}`;
 const origin = "https://hopper.pages.dev";
 const secret = "hopper-integration-session-secret-2026-abcdefghijklmnopqrstuvwxyz";
 
@@ -189,6 +190,10 @@ test("flujo integrado de sala: crear, unir, transferir, descargar y revocar", as
     assert.equal(usage.today.uploadsCount, 2);
     assert.equal(usage.today.roomUploadsCount, 2);
     assert.equal(usage.today.uploadBytes, 4);
+    assert.equal(usage.daily.length, 7);
+    assert.equal(usage.daily.at(-1).uploadsCount, 2);
+    assert.equal(usage.daily.at(-1).uploadBytes, 4);
+    assert.ok(usage.daily.slice(0, -1).every((day) => day.uploadsCount === 0));
     assert.equal(usage.today.deletedCount, 2);
     assert.equal(usage.today.deletedBytes, 4);
     assert.equal(usage.rooms.maximum, 3);
@@ -325,6 +330,105 @@ test("Administración cambia el PIN y reinicia el estado temporal sin perder el 
     assert.equal(await verifyConfiguredPin(env, "2468"), true);
     const sessionAfterReset = await db.prepare("SELECT version FROM session_state WHERE id = 1").first();
     assert.ok(Number(sessionAfterReset.version) > Number(sessionAfterPinChange.version));
+  } finally {
+    globalThis.fetch = originalFetch;
+    db.close();
+  }
+});
+
+test("los límites quedan persistidos, conservan salas previas y se aplican a nuevas salas", async () => {
+  const db = new TestD1(schema);
+  const env = { DB: db, SESSION_SECRET: secret, ALLOWED_ORIGINS: origin };
+  const send = (path, options) => worker.fetch(request(path, options), env);
+  try {
+    await writePinCredentials(db, "1234", env);
+    const login = await send("/api/auth/login", { method: "POST", body: { pin: "1234" } });
+    assert.equal(login.status, 200);
+    const { token } = await json(login);
+    const first = await json(await send("/api/rooms", { method: "POST", body: {} }));
+
+    const limits = { maxRooms: 2, lifetimeMinutes: 25, inactivityMinutes: 8, maxFileBytes: 1024, maxBytes: 2048, maxItems: 3 };
+    const update = (body, access = token) => send("/api/admin/room-limits", { method: "PATCH", token: access, body });
+    assert.equal((await update(limits, first.token)).status, 401);
+    assert.equal((await update({ ...limits, inactivityMinutes: 26 })).status, 400);
+    assert.equal((await update({ ...limits, maxFileBytes: 4096 })).status, 400);
+    assert.equal((await update(limits)).status, 200);
+
+    const before = await json(await send("/api/room/status", { token: first.token }));
+    assert.equal(before.room.inactivityMinutes, 5);
+    assert.equal(before.room.expiresAt, first.room.expiresAt);
+    assert.equal(before.room.maxItems, 25);
+    const result = await send("/api/rooms", { method: "POST", body: {} });
+    assert.equal(result.status, 201);
+    const second = await json(result);
+    assert.equal(Date.parse(second.room.expiresAt) - Date.parse(second.room.createdAt), 25 * 60_000);
+    assert.equal(second.room.inactivityMinutes, 8);
+    assert.equal(second.room.maxFileBytes, 1024);
+    assert.equal(second.room.maxBytes, 2048);
+    assert.equal(second.room.maxItems, 3);
+    assert.equal((await send("/api/rooms", { method: "POST", body: {} })).status, 409);
+    const capacity = await json(await send("/api/rooms/capacity"));
+    assert.deepEqual(capacity, { ok: true, active: 2, maximum: 2, available: 0, lifetimeMinutes: 25, inactivityMinutes: 8 });
+    const usage = await json(await send("/api/admin/usage", { token }));
+    assert.equal(usage.limits.roomMaxItems, 3);
+
+    const oldActivity = new Date(Date.now() - 6 * 60_000).toISOString();
+    await db.prepare("UPDATE rooms SET last_activity_at = ?1").bind(oldActivity).run();
+    assert.equal((await send("/api/room/status", { token: first.token })).status, 401);
+    assert.equal((await send("/api/room/status", { token: second.token })).status, 200);
+  } finally {
+    db.close();
+  }
+});
+
+test("normaliza audio y video genéricos y conserva el archivo publicado frente a una cancelación tardía", async () => {
+  const db = new TestD1(schema);
+  const env = {
+    DB: db,
+    SESSION_SECRET: secret,
+    ALLOWED_ORIGINS: origin,
+    B2_BUCKET_NAME: "hopper-test",
+    B2_ENDPOINT: "https://s3.us-east-005.backblazeb2.com",
+    B2_KEY_ID: "004testkeyid",
+    B2_APPLICATION_KEY: "integration-b2-application-key-abcdefghijklmnopqrstuvwxyz"
+  };
+  const send = (path, options) => worker.fetch(request(path, options), env);
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (_url, init) => {
+      assert.equal(init.method, "HEAD");
+      return new Response(null, { status: 200, headers: { "content-length": "4", "content-type": "application/octet-stream" } });
+    };
+    await writePinCredentials(db, "1234", env);
+    const { token: personal } = await json(await send("/api/auth/login", { method: "POST", body: { pin: "1234" } }));
+    const { token: roomToken } = await json(await send("/api/rooms", { method: "POST", body: {} }));
+
+    for (const [scope, token] of [["/api", personal], ["/api/room", roomToken]]) {
+      for (const [name, mimeType] of [["grabación.m4a", "audio/mp4"], ["clip.mp4", "video/mp4"], ["foto.png", "image/png"]]) {
+        const initialized = await send(scope + "/uploads/init", { method: "POST", token, body: { name, size: 4, mimeType: "application/octet-stream", ttlMinutes: 5 } });
+        assert.equal(initialized.status, 201);
+        const { upload } = await json(initialized);
+        assert.equal(upload.mimeType, mimeType);
+        const uploadPath = scope + "/uploads/" + upload.id;
+        const [first, retry] = await Promise.all([
+          send(uploadPath + "/complete", { method: "POST", token, body: {} }),
+          send(uploadPath + "/complete", { method: "POST", token, body: {} })
+        ]);
+        for (const response of [first, retry]) {
+          assert.equal(response.status, 200);
+          const { item } = await json(response);
+          assert.equal(item.mimeType, mimeType);
+          assert.equal(item.audio, mimeType.startsWith("audio/"));
+        }
+        assert.equal((await send(uploadPath + "/cancel", { method: "DELETE", token })).status, 200);
+        const mode = mimeType.startsWith("image/") ? "preview" : "stream";
+        const response = await send(scope + "/items/" + upload.id + "/url?mode=" + mode, { token });
+        assert.equal(response.status, 200);
+        assert.equal(new URL((await json(response)).url).searchParams.get("response-content-type"), mimeType);
+      }
+    }
+    const usage = await json(await send("/api/admin/usage", { token: personal }));
+    assert.equal(usage.today.uploadsCount, 6);
   } finally {
     globalThis.fetch = originalFetch;
     db.close();

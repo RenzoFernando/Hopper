@@ -106,10 +106,11 @@ export function ItemList(props: Props) {
   return (
     <section className="recent-section" aria-labelledby="recent-title">
       <div className="recent-header">
-        <div className="recent-heading-line"><h2 id="recent-title">Bandeja</h2><span className="item-count" id="item-count">{activeItems.length}</span></div>
+        <div className="recent-heading-line"><h2 id="recent-title">Bandeja</h2><span className="item-count" id="item-count">{activeItems.length} {activeItems.length === 1 ? "envío" : "envíos"}</span></div>
         {props.showSync ? <div className="recent-tools"><span className={`sync-state ${props.syncVariant ? `is-${props.syncVariant}` : ""}`.trim()} id="sync-state" aria-live="polite">{props.syncLabel || "Sincronizado"}</span><button className={`icon-button refresh-button ${props.refreshing ? "is-spinning" : ""}`.trim()} id="refresh-button" type="button" aria-label="Actualizar" title="Actualizar" disabled={props.refreshing} onClick={() => { void props.onRefresh(); }}><RefreshIcon /></button></div> : <button className={`icon-button refresh-button ${props.refreshing ? "is-spinning" : ""}`.trim()} id="refresh-button" type="button" aria-label="Actualizar" title="Actualizar" disabled={props.refreshing} onClick={() => { void props.onRefresh(); }}><RefreshIcon /></button>}
       </div>
-      <div className="bulk-toolbar" aria-label="Acciones de la bandeja">
+      <div className="items-frame">
+        <div className="bulk-toolbar" aria-label="Acciones de la bandeja" hidden={activeItems.length === 0}>
         <label className="bulk-select-all"><input type="checkbox" checked={allSelected} disabled={activeItems.length === 0} onChange={(event) => props.onSelectionChange(event.target.checked ? activeItems.map((item) => item.id) : [])} /><span>{allSelected ? "Deseleccionar" : "Seleccionar todo"}</span></label>
         <div className="bulk-actions">
           {props.downloadDirectorySupported && <>
@@ -121,8 +122,7 @@ export function ItemList(props: Props) {
           {selectedItems.length > 0 && <button type="button" className="bulk-button" disabled={props.batchBusy} onClick={() => invoke(() => props.onDownloadMany(selectedItems))}><DownloadIcon /><span>Descargar selección ({selectedItems.length})</span></button>}
           {selectedItems.length > 0 && <button type="button" className="bulk-button is-danger" disabled={props.batchBusy} onClick={() => props.onDeleteManyRequest(selectedItems)}><DeleteIcon /><span>Eliminar selección</span></button>}
         </div>
-      </div>
-      <div className="items-frame">
+        </div>
         <div className="loading-state" id="loading-state" hidden={!props.loading}><span className="spinner" aria-hidden="true" /><span>Cargando contenido temporal…</span></div>
         <div className="empty-state" id="empty-state" hidden={props.loading || activeItems.length > 0}><div className="empty-mark" aria-hidden="true"><EmptyIcon /></div><h3>{props.emptyTitle}</h3><p>{props.emptyCopy}</p></div>
         <div className="item-list" ref={listRef} id="item-list" aria-live="polite" hidden={props.loading || activeItems.length === 0}>

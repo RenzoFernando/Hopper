@@ -78,7 +78,7 @@ export default defineConfig(({ command }) => ({
             title: "title",
             text: "text",
             url: "url",
-            files: [{ name: "files", accept: ["*/*"] }]
+            files: [{ name: "files", accept: ["audio/*", "image/*", "video/*", "application/pdf", "application/zip", "*/*"] }]
           }
         }
       },

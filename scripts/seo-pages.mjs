@@ -25,7 +25,7 @@ export const SEO_PAGES = [
     intro: "Hopper permite pasar archivos entre dispositivos desde el navegador. Puedes usar tu espacio privado con PIN o crear una sala temporal para compartir mediante un código o QR, sin convertir el proceso en una configuración larga.",
     takeaways: [
       "Hasta 512 MB por archivo en Mi espacio.",
-      "Hasta 256 MB por archivo y 512 MB totales dentro de una sala.",
+      "Límites iniciales por sala de 256 MB por archivo y 512 MB en total.",
       "Expiración configurable en Mi espacio y salas temporales que se cierran solas."
     ],
     steps: [
@@ -37,12 +37,12 @@ export const SEO_PAGES = [
       headers: ["Modo", "Acceso", "Límite por archivo", "Retención"],
       rows: [
         ["Mi espacio", "PIN de 4 dígitos", "512 MB", "5 min, 15 min, 30 min, 1 h, 6 h, 1 día o indefinido"],
-        ["Sala temporal", "Código o QR", "256 MB", "Hasta 10 min y cierre tras 5 min sin actividad"]
+        ["Sala temporal", "Código o QR", "256 MB por defecto", "Hasta 10 min y cierre tras 5 min sin actividad por defecto"]
       ]
     },
     faq: [
       ["¿Necesito instalar una aplicación?", "No. Hopper funciona desde el navegador y también puede instalarse como PWA si prefieres usarlo como una aplicación."],
-      ["¿Cuál es el tamaño máximo de un archivo?", "Mi espacio admite hasta 512 MB por archivo. Las salas temporales admiten hasta 256 MB por archivo y 512 MB en total por sala."],
+      ["¿Cuál es el tamaño máximo de un archivo?", "Mi espacio admite hasta 512 MB por archivo. Por defecto, las salas admiten hasta 256 MB por archivo y 512 MB en total. El administrador puede ajustar esos límites."],
       ["¿Los archivos quedan guardados para siempre?", "No por defecto. En Mi espacio eliges la expiración y puedes usar el modo indefinido. Las salas son temporales y se cierran automáticamente."],
       ["¿Puedo usar Hopper entre celular y computador?", "Sí. El flujo está pensado para mover contenido entre navegadores de distintos dispositivos, incluido móvil y escritorio."]
     ]
@@ -90,9 +90,9 @@ export const SEO_PAGES = [
     h1: "Comparte archivos y texto con un código temporal",
     intro: "Las salas de Hopper separan una transferencia puntual de tu espacio privado. Creas una sala, compartes su código o QR y los participantes pueden intercambiar contenido mientras la sala siga activa.",
     takeaways: [
-      "Hasta 3 salas activas simultáneamente.",
-      "Cada sala tiene una vida máxima de 10 minutos.",
-      "La sala se cierra tras 5 minutos reales sin actividad."
+      "Tres salas activas simultáneamente con la configuración inicial.",
+      "Por defecto, cada sala dura hasta 10 minutos.",
+      "Por defecto, la sala se cierra tras 5 minutos de inactividad."
     ],
     steps: [
       ["Crea una sala", "Hopper genera un código independiente y muestra un QR para abrirla desde otro dispositivo."],
@@ -100,7 +100,7 @@ export const SEO_PAGES = [
       ["Usa el espacio temporal", "Transfiere texto y archivos hasta que se cierre la sala o decidas salir de ella."]
     ],
     table: {
-      headers: ["Límite", "Valor"],
+      headers: ["Límite", "Valor inicial"],
       rows: [
         ["Salas simultáneas", "3"],
         ["Vida máxima", "10 minutos"],
@@ -111,8 +111,8 @@ export const SEO_PAGES = [
       ]
     },
     faq: [
-      ["¿Cuántas salas puedo tener abiertas?", "Hopper admite hasta tres salas activas al mismo tiempo."],
-      ["¿Cuánto dura una sala?", "La vida máxima es de 10 minutos. Si no hay actividad durante 5 minutos, la sala puede cerrarse antes."],
+      ["¿Cuántas salas puedo tener abiertas?", "Por defecto puedes tener hasta tres salas activas. Administración puede cambiar este límite."],
+      ["¿Cuánto dura una sala?", "Por defecto dura hasta 10 minutos y puede cerrarse tras 5 minutos de inactividad. Los participantes pueden consultar las reglas de uso para ver la configuración vigente."],
       ["¿El código de una sala reemplaza el PIN?", "No. El código identifica y autoriza esa sala temporal; Mi espacio continúa protegido por su PIN independiente."],
       ["¿Qué pasa al cerrar una sala?", "Los tokens de esa sala dejan de ser válidos y su contenido temporal entra en el flujo de limpieza correspondiente."]
     ]
@@ -349,7 +349,7 @@ export function renderRobots() {
 }
 
 export function renderLlms() {
-  return `# Hopper\n\n> Hopper es una PWA para transferir temporalmente texto y archivos entre dispositivos mediante un espacio privado con PIN o salas temporales.\n\n## Aplicación\n\n- Producción: ${SITE_URL}/\n- Repositorio: ${REPOSITORY_URL}\n- Autor: ${AUTHOR.name}\n\n## Capacidades\n\n- Transferencia de texto, código, enlaces y archivos.\n- Mi espacio protegido por PIN de cuatro dígitos.\n- Retención personal de 5, 15 o 30 minutos, 1 hora, 6 horas, 1 día o indefinida.\n- Hasta 3 salas temporales simultáneas.\n- Salas con vida máxima de 10 minutos y cierre tras 5 minutos sin actividad.\n- Hasta 512 MB por archivo en Mi espacio.\n- Hasta 256 MB por archivo y 512 MB totales por sala.\n- PWA y Web Share Target.\n\n## Seguridad\n\nHopper usa HTTPS en producción, sesiones y tokens firmados, CORS explícito, Backblaze B2 privado y URLs firmadas temporales. Hopper no se presenta como cifrado de extremo a extremo: el Worker participa en el procesamiento del contenido.\n\n## Guías públicas\n\n${SEO_PAGES.map((page) => `- [${page.h1}](${SITE_URL}${page.path}): ${page.description}`).join("\n")}\n\n## Rutas privadas o no indexables\n\n- /space\n- /admin\n- /room/*\n- /recover\n- /share\n- /404 y rutas inexistentes\n\nNo se deben inferir secretos, credenciales, contenido transferido ni datos de usuarios a partir de esta documentación.\n`;
+  return `# Hopper\n\n> Hopper es una PWA para transferir temporalmente texto y archivos entre dispositivos mediante un espacio privado con PIN o salas temporales.\n\n## Aplicación\n\n- Producción: ${SITE_URL}/\n- Repositorio: ${REPOSITORY_URL}\n- Autor: ${AUTHOR.name}\n\n## Capacidades\n\n- Transferencia de texto, código, enlaces y archivos.\n- Mi espacio protegido por PIN de cuatro dígitos.\n- Retención personal de 5, 15 o 30 minutos, 1 hora, 6 horas, 1 día o indefinida.\n- Tres salas temporales simultáneas por defecto.\n- Salas con vida máxima inicial de 10 minutos y cierre tras 5 minutos sin actividad.\n- Hasta 512 MB por archivo en Mi espacio.\n- Por defecto, hasta 256 MB por archivo y 512 MB totales por sala.\n- PWA y Web Share Target.\n\n## Seguridad\n\nHopper usa HTTPS en producción, sesiones y tokens firmados, CORS explícito, Backblaze B2 privado y URLs firmadas temporales. Hopper no se presenta como cifrado de extremo a extremo: el Worker participa en el procesamiento del contenido.\n\n## Guías públicas\n\n${SEO_PAGES.map((page) => `- [${page.h1}](${SITE_URL}${page.path}): ${page.description}`).join("\n")}\n\n## Rutas privadas o no indexables\n\n- /space\n- /admin\n- /room/*\n- /recover\n- /share\n- /404 y rutas inexistentes\n\nNo se deben inferir secretos, credenciales, contenido transferido ni datos de usuarios a partir de esta documentación.\n`;
 }
 
 export const SEO_SITE = { SITE_URL, APP_NAME, REPOSITORY_URL, AUTHOR };

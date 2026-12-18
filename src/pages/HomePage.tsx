@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { authApi } from "../api/auth";
 import { sessionStore } from "../api/client";
 import { roomsApi } from "../api/rooms";
@@ -9,6 +9,7 @@ import { AppFooter } from "../components/layout/AppFooter";
 import { AppHeader } from "../components/layout/AppHeader";
 import { RoomAccess } from "../components/rooms/RoomAccess";
 import { RoomCreatedDialog } from "../components/rooms/RoomCreatedDialog";
+import { LockIcon } from "../components/transfers/icons";
 import { usePwa } from "../hooks/usePwa";
 import { roomPath } from "../lib/navigation";
 import { isCompleteRoomCode } from "../lib/room-code";
@@ -57,18 +58,13 @@ export function HomePage() {
       if (security.data.locked) {
         setPinMessage("El acceso está bloqueado.");
         setPinKind("error");
-      } else if (sessionStore.hasPersonal()) {
-        navigate("/space", { replace: true });
-      } else {
-        setPinMessage("");
-        setPinKind("");
       }
     }
     if (security.error) {
       setPinMessage(messageFor(security.error, "No fue posible conectar con Hopper."));
       setPinKind("error");
     }
-  }, [configured, navigate, security.data, security.error, visual]);
+  }, [configured, security.data, security.error, visual]);
 
   const submitPin = async (pinValue = pin) => {
     if (pinSubmittingRef.current) return;
@@ -172,18 +168,22 @@ export function HomePage() {
   };
 
   return <>
-    <div className="app-shell">
+    <div className="app-shell hopper-home">
       <AppHeader variant="home" installVisible={pwa.installVisible} updateVisible={pwa.updateVisible} onInstall={() => { void pwa.install(); }} onUpdate={pwa.update} />
       <main className="app-main" id="app-main">
         <section className="auth-screen screen" id="auth-screen" aria-labelledby="auth-title">
-          <div className="auth-layout">
-            <div className="auth-content">
-              <img className="auth-logo" src="/assets/favicon.svg" alt="" width="60" height="60" />
-              <p className="eyebrow">HOPPER</p><h1 id="auth-title">Pasa cosas. Rápido.</h1><p className="auth-copy">Un espacio temporal para mover texto y archivos entre dispositivos.</p>
-              <PinForm pin={pin} loading={pinSubmitting} locked={locked} disabled={!configured && !visual} message={pinMessage} messageKind={pinKind} recoveryMessage={recoveryMessage} recoveryKind={recoveryKind} recoveryLoading={recoveryLoading} onPinChange={(value) => { setPin(value); setPinMessage(""); setPinKind(""); }} onSubmit={(value) => { void submitPin(value); }} onRecovery={() => { void requestRecovery(); }} />
+          <div className="home-layout">
+            <div className="home-intro">
+              <img className="home-mark" src="/assets/favicon.svg" alt="" width="48" height="48" />
+              <h1 id="auth-title">Pasa cosas. Rápido.</h1><p className="auth-copy">Un espacio temporal para mover texto y archivos entre dispositivos.</p>
             </div>
-            <span className="auth-divider" aria-hidden="true" />
-            <RoomAccess available={capacity.data?.available ?? null} maximum={capacity.data?.maximum ?? null} code={roomCode} submitting={roomSubmitting} message={roomMessage} messageKind={roomKind} onCodeChange={(value) => { setRoomCode(value); setRoomMessage(""); setRoomKind(""); }} onCreate={() => { void createRoom(); }} onJoin={() => { void joinRoom(); }} />
+            <div className="home-access">
+              <RoomAccess available={capacity.data?.available ?? null} maximum={capacity.data?.maximum ?? null} code={roomCode} submitting={roomSubmitting} message={roomMessage || (capacity.isError ? "No se pudo consultar la disponibilidad de las salas." : "")} messageKind={roomMessage ? roomKind : capacity.isError ? "error" : ""} onCodeChange={(value) => { setRoomCode(value); setRoomMessage(""); setRoomKind(""); }} onCreate={() => { void createRoom(); }} onJoin={() => { void joinRoom(); }} />
+              <section className="home-access-card private-access" aria-labelledby="private-title"><h2 id="private-title"><LockIcon />Acceso privado</h2>
+                {sessionStore.hasPersonal() && !locked ? <Link className="secondary-button private-continue" to="/space">Abrir Transferencias</Link> :
+                  <PinForm pin={pin} loading={pinSubmitting} locked={locked} disabled={!configured && !visual} message={pinMessage} messageKind={pinKind} recoveryMessage={recoveryMessage} recoveryKind={recoveryKind} recoveryLoading={recoveryLoading} onPinChange={(value) => { setPin(value); setPinMessage(""); setPinKind(""); }} onSubmit={(value) => { void submitPin(value); }} onRecovery={() => { void requestRecovery(); }} />}
+              </section>
+            </div>
           </div>
         </section>
       </main>

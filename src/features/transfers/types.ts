@@ -43,6 +43,6 @@ export type TransferWorkspaceOptions = {
 };
 
 export type PreviewState =
-  | { item: HopperItem; kind: "image" | "pdf"; url: string; text?: never }
+  | { item: HopperItem; kind: "image" | "pdf" | "video"; url: string; text?: never }
   | { item: HopperItem; kind: "markdown" | "text"; text: string; url?: never }
   | null;

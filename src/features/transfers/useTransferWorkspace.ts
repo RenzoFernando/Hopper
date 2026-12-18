@@ -356,13 +356,9 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
 
   const sendFiles = useCallback(async () => {
     if (sendingRef.current) return;
-    const files = selectedFilesRef.current;
+    const files = selectedFilesRef.current.filter((entry) => entry.status === "listo");
     if (!files.length) {
-      showToast("Adjunta archivos para enviarlos.", "error");
-      return;
-    }
-    if (files.some((entry) => entry.status !== "listo")) {
-      showToast("Espera a que todas las subidas terminen o reintenta los archivos con error.", "error");
+      showToast("Adjunta un archivo y espera a que esté preparado.", "error");
       return;
     }
     const stale = files.filter((entry) => !entry.preparedAt || Date.now() - entry.preparedAt > 19 * 60_000);
@@ -401,7 +397,7 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
         const detail = firstError ? ` ${firstError.message} (${firstError.code}).` : "";
         showToast(`${published.size} publicados; ${failures.length} no pudieron publicarse.${detail}`, "error");
       }
-      if (published.size) await queryClient.invalidateQueries({ queryKey: itemQueryKey });
+      await queryClient.invalidateQueries({ queryKey: itemQueryKey });
       onActivity();
     } finally {
       sendingRef.current = false;
@@ -641,6 +637,13 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
     const info = fileTypeInfo(item.name || "", item.mimeType || "");
     if (!info.previewKind) throw new ApiError("Este tipo de archivo no tiene vista previa temporal.");
 
+    if (info.previewKind === "video") {
+      const { url } = await api.getFileUrl(item.id, "stream");
+      setPreview({ item, kind: "video", url });
+      onActivity();
+      return;
+    }
+
     if (info.previewKind === "text" || info.previewKind === "markdown") {
       if (Number(item.size || 0) > TEXT_PREVIEW_LIMIT_BYTES) throw new ApiError(`La vista previa de texto admite hasta ${formatBytes(TEXT_PREVIEW_LIMIT_BYTES)}.`);
       const blob = await fetchItemBlob(item);
@@ -649,9 +652,9 @@ export function useTransferWorkspace(options: TransferWorkspaceOptions, showToas
     }
 
     const blob = await fetchItemBlob(item);
-    const typedBlob = new Blob([blob], { type: previewMimeType(item) });
+    const typedBlob = new Blob([blob], { type: info.previewKind === "pdf" ? "application/pdf" : previewMimeType(item) });
     setPreview({ item, kind: info.previewKind, url: URL.createObjectURL(typedBlob) });
-  }, [fetchItemBlob, setPreview]);
+  }, [api, fetchItemBlob, onActivity, setPreview]);
 
   const shareItem = useCallback(async (item: HopperItem) => {
     if (typeof navigator.share !== "function") throw new ApiError("Compartir no está disponible en este navegador.");

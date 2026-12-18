@@ -27,15 +27,14 @@ Hopper es una PWA para mover contenido entre dispositivos desde un espacio priva
 - Transferir texto, código, imágenes, documentos, ZIPs, audio y otros archivos.
 - Proteger Mi espacio con un PIN de cuatro dígitos y recuperación por correo.
 - Elegir expiración de 5, 15 o 30 minutos, 1 hora, 6 horas, 1 día o conservar contenido indefinidamente.
-- Crear hasta tres salas públicas simultáneas con códigos de acceso independientes.
-- Mantener cada sala hasta 10 minutos y cerrarla automáticamente tras 5 minutos sin actividad.
-- Admitir archivos de hasta 512 MB en Mi espacio y 256 MB por archivo dentro de una sala.
+- Crear salas públicas con códigos independientes. Por defecto hay tres plazas simultáneas y cada sala dura hasta 10 minutos, con cierre tras 5 minutos sin actividad.
+- Admitir archivos de hasta 512 MB en Mi espacio y, por defecto, 256 MB por archivo dentro de una sala.
 - Subir archivos directamente a Backblaze B2 con cola, progreso, cancelación y reintentos seguros.
 - Seleccionar varios archivos y descargarlos juntos en un ZIP generado localmente.
-- Previsualizar imágenes, PDF, texto y Markdown; copiar texto de archivos e imágenes compatibles sin descargarlos primero.
+- Ver imágenes, PDF, texto y Markdown y reproducir audio y video compatibles con el navegador.
 - Elegir una carpeta de descargas para Hopper cuando el navegador admite File System Access, con descarga normal como alternativa.
 - Instalar Hopper como PWA y recibir contenido mediante Web Share Target.
-- Consultar uso, transferencias, fallos, salud, límites, salas y mantenimiento desde Administración.
+- Consultar la salud y el uso del servicio desde Administración y ajustar las plazas, la duración, la inactividad y las cuotas de las salas públicas.
 
 ## Tecnologías
 

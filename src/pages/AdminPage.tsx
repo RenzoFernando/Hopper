@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminApi } from "../api/admin";
@@ -7,10 +7,12 @@ import { roomsApi } from "../api/rooms";
 import { AdminHealth } from "../components/admin/AdminHealth";
 import { AdminLimits } from "../components/admin/AdminLimits";
 import { AdminMetrics } from "../components/admin/AdminMetrics";
+import { AdminActivity } from "../components/admin/AdminActivity";
 import { AdminRooms } from "../components/admin/AdminRooms";
 import { MaintenanceActions } from "../components/admin/MaintenanceActions";
 import { AppFooter } from "../components/layout/AppFooter";
-import { AppHeader } from "../components/layout/AppHeader";
+import { AppHeader, LogoutIcon } from "../components/layout/AppHeader";
+import { BoltIcon, RefreshIcon } from "../components/transfers/icons";
 import { ToastRegion } from "../components/ui/ToastRegion";
 import { useNow } from "../hooks/useNow";
 import { useToasts } from "../hooks/useToasts";
@@ -21,6 +23,7 @@ type ActionName = "cleanup" | "reconcile" | "delete-stats" | "reset";
 
 export function AdminPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const visual = isVisualTestRuntime();
   const hasSession = visual || sessionStore.hasPersonal();
   const [busyRoom, setBusyRoom] = useState("");
@@ -150,15 +153,29 @@ export function AdminPage() {
   };
 
   return <>
-    <div className="document-shell">
-      <AppHeader variant="admin" adminRefreshing={refreshing} onRefreshAdmin={() => { void refreshAll(); }} onLogout={goHome} />
-      <main className="admin-main">
-        <div className="admin-heading"><div><p className="eyebrow">HOPPER</p><h1>Administración</h1></div></div>
+    <div className="document-shell document-shell-white">
+      <AppHeader variant="admin" />
+      <main className="admin-main hopper-admin">
+        <header className="admin-heading">
+          <div><h1>Administración</h1><p>Salud del servicio, almacenamiento y salas públicas.</p></div>
+          <div className="page-actions">
+            <button className="secondary-button" type="button" id="admin-refresh-button" onClick={() => { void refreshAll(); }} disabled={refreshing}><RefreshIcon />{refreshing ? "Actualizando…" : "Actualizar panel"}</button>
+            <button className="secondary-button" id="admin-logout-button" type="button" onClick={goHome}><LogoutIcon />Cerrar sesión</button>
+          </div>
+        </header>
         <AdminMetrics usage={usageData} />
-        <div className="admin-columns"><AdminHealth health={healthData?.health} /><AdminLimits usage={usageData} /></div>
-        <section className="admin-panel super-entry"><div><h2>Supercarga</h2><p>Hasta 10 GB para transferencias temporales.</p></div><button type="button" className="secondary-button" onClick={() => navigate("/admin/super")}>Abrir</button></section>
-        <AdminRooms rooms={roomsData?.rooms ?? []} maximum={usageData ? Math.max(usageData.rooms.maximum, usageData.limits.maxRooms) : null} now={now} busyRoom={busyRoom} onOpen={(room) => { void openRoom(room); }} onClose={(room) => { void closeRoom(room); }} />
-        <MaintenanceActions busyAction={busyAction} onAction={(action, currentPin) => { void runAction(action, currentPin); }} onChangePin={changePin} />
+        <AdminActivity usage={usageData} />
+        <div className="admin-columns">
+          <AdminHealth health={healthData?.health} />
+          <AdminLimits usage={usageData} onSave={async (limits) => {
+            await adminApi.updateRoomLimits(limits);
+            await Promise.all([refetchUsage(), queryClient.invalidateQueries({ queryKey: ["room-capacity"] })]);
+            showToast("Límites guardados.", "success");
+          }} />
+          <AdminRooms rooms={roomsData?.rooms ?? []} maximum={usageData?.rooms.maximum ?? null} now={now} busyRoom={busyRoom} onOpen={(room) => { void openRoom(room); }} onClose={(room) => { void closeRoom(room); }} />
+          <MaintenanceActions busyAction={busyAction} onAction={(action, currentPin) => { void runAction(action, currentPin); }} onChangePin={changePin} />
+          <section className="admin-panel super-entry"><div><h2><BoltIcon />Supercarga</h2><p>Hasta 10 GB para transferencias temporales.</p></div><button type="button" className="secondary-button" onClick={() => navigate("/admin/super")}>Abrir</button></section>
+        </div>
       </main>
       <ToastRegion toasts={toasts} />
     </div>

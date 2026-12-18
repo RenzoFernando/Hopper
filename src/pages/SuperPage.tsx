@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { exclusiveApi, multipartUpload } from "../api/exclusive";
 import { sessionStore } from "../api/client";
 import { authApi } from "../api/auth";
-import { AppHeader } from "../components/layout/AppHeader";
+import { AppHeader, LogoutIcon } from "../components/layout/AppHeader";
+import { BoltIcon, DownloadIcon, DeleteIcon } from "../components/transfers/icons";
 import { AppFooter } from "../components/layout/AppFooter";
 import { formatBytes } from "../lib/format";
 import { SuperFilePicker } from "../components/admin/SuperFilePicker";
@@ -53,7 +54,7 @@ export function SuperPage() {
     }
   }, []);
 
-  useForegroundPolling(reload, 5_000);
+  useForegroundPolling(reload, 5_000, authenticated && !busy);
 
   useEffect(() => () => { statusRequestId.current += 1; }, []);
 
@@ -73,7 +74,7 @@ export function SuperPage() {
     setMessage("");
     try {
       const result = await authApi.login(enteredPin);
-      if (!result.ok) throw new Error(result.status === "locked" ? "PIN bloqueado." : "PIN incorrecto.");
+      if (result.status !== "authorized" || !sessionStore.hasPersonal()) throw new Error(result.status === "locked" ? "PIN bloqueado." : "PIN incorrecto.");
       setAuthenticated(true);
       setPin("");
       await reload();
@@ -191,9 +192,12 @@ export function SuperPage() {
   };
 
   return <><div className="document-shell">
-    <AppHeader variant="admin" onLogout={() => { sessionStore.clearPersonal(); navigate("/"); }} />
+    <AppHeader variant={authenticated ? "admin" : "simple"} />
     <main className="admin-main super-main">
-      <div className="admin-heading"><div><p className="eyebrow">ADMINISTRACIÓN</p><h1>Supercarga</h1></div></div>
+      <header className="super-hero">
+        <div><span className="super-hero-icon"><BoltIcon /></span><h1>Supercarga</h1><p>Hasta 10 GB para transferencias grandes en una sesión exclusiva.</p></div>
+        {authenticated && <button className="secondary-button" type="button" onClick={() => { sessionStore.clearPersonal(); navigate("/"); }}><LogoutIcon />Cerrar sesión</button>}
+      </header>
 
       {!authenticated && <section className="admin-panel super-panel super-login">
         <h2>Acceso administrativo</h2>
@@ -212,7 +216,7 @@ export function SuperPage() {
         </div>}
       </section>}
 
-      {authenticated && serviceReady && data?.status === "inactive" && <section className="admin-panel super-panel">
+      {authenticated && serviceReady && data?.status === "inactive" && <section className="admin-panel super-panel super-risk">
         <h2>Iniciar supercarga</h2>
         <label>Duración<select value={duration} onChange={e => setDuration(Number(e.target.value))}>{SUPERCHARGE_DURATIONS.map(t => <option value={t.value} key={t.value}>{t.label}</option>)}</select></label>
         <p>Se eliminarán todos los elementos y se bloquearán las transferencias normales.</p>
@@ -238,10 +242,11 @@ export function SuperPage() {
       {authenticated && data?.active && <section className="admin-panel super-panel">
         <h2>Archivos ({data.fileCount ?? data.files.length})</h2>
         {(data.fileCount ?? data.files.length) > data.files.length && <p>Mostrando los {data.files.length} archivos más recientes.</p>}
-        <div className="super-files">{data.files.map(f => <div className="super-file" key={f.id}><div><strong>{f.name}</strong><small>{formatBytes(f.size)} · {f.status === "ready" ? "Disponible" : "Pendiente"}</small></div><div><button className="secondary-button" disabled={busy || f.status !== "ready"} onClick={() => void download(f.id)}>Descargar</button><button className="danger-outline-button" disabled={busy} onClick={() => setConfirmation({ action: "remove", id: f.id, name: f.name })}>Eliminar</button></div></div>)}</div>
+        {data.files.length === 0 && <p>Los archivos que envíes en Supercarga aparecerán aquí.</p>}
+        <div className="super-files">{data.files.map(f => <div className="super-file" key={f.id}><div><strong>{f.name}</strong><small>{formatBytes(f.size)} · {f.status === "ready" ? "Disponible" : "Pendiente"}</small></div><div><button className="secondary-button" disabled={busy || f.status !== "ready"} onClick={() => void download(f.id)}><DownloadIcon />Descargar</button><button className="danger-outline-button" disabled={busy} onClick={() => setConfirmation({ action: "remove", id: f.id, name: f.name })}><DeleteIcon />Eliminar</button></div></div>)}</div>
       </section>}
 
-      {authenticated && data?.active && <section className="admin-panel super-panel">
+      {authenticated && data?.active && <section className="admin-panel super-panel super-risk">
         <h2>Finalizar sesión</h2>
         <p>Elimina los archivos de esta sesión y libera Hopper.</p>
         <label>PIN actual<input type="password" inputMode="numeric" maxLength={4} autoComplete="off" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} /></label>

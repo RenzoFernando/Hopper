@@ -106,9 +106,24 @@ export function sanitizeFilename(value: unknown): string {
   return cleaned || "archivo";
 }
 
-function normalizeMimeType(value: unknown): string {
+const MEDIA_MIME_TYPES: Readonly<Partial<Record<string, string>>> = {
+  aac: "audio/aac", flac: "audio/flac", m4a: "audio/mp4", mp3: "audio/mpeg",
+  oga: "audio/ogg", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", weba: "audio/webm",
+  avif: "image/avif", gif: "image/gif", heic: "image/heic", heif: "image/heif",
+  jpeg: "image/jpeg", jpg: "image/jpeg", png: "image/png", webp: "image/webp",
+  m4v: "video/mp4", mkv: "video/x-matroska", mov: "video/quicktime", mp4: "video/mp4",
+  ogv: "video/ogg", webm: "video/webm"
+};
+
+function normalizeMimeType(value: unknown, name = ""): string {
   const mimeType = normalizeText(value).toLowerCase().slice(0, 160);
-  return mimeType || "application/octet-stream";
+  const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  if (["", "application/octet-stream", "binary/octet-stream", "application/ogg"].includes(mimeType)) {
+    if (Object.hasOwn(MEDIA_MIME_TYPES, extension)) return MEDIA_MIME_TYPES[extension]!;
+    return mimeType || "application/octet-stream";
+  }
+  if (extension === "m4a" && ["video/mp4", "audio/x-m4a"].includes(mimeType)) return "audio/mp4";
+  return mimeType;
 }
 
 function personalMaxFileBytes(env: Env) {
@@ -129,7 +144,7 @@ function validateFileMetadata(env: Env, payload: { name?: unknown; size?: unknow
   const scope = normalizeContext(context);
   const name = sanitizeFilename(payload?.name);
   const size = Number(payload?.size);
-  const mimeType = normalizeMimeType(payload?.mimeType);
+  const mimeType = normalizeMimeType(payload?.mimeType, name);
   const ttlMinutes = normalizeTtlMinutes(payload?.ttlMinutes, scope.ttlOptions);
 
   if (!Number.isInteger(size) || size < 0) {
@@ -177,7 +192,7 @@ function rowToDropItem(row: Record<string, unknown> | null | undefined): DropIte
   if (item.type === "file") {
     item.name = String(row.name || "archivo");
     item.size = Number(row.size || 0);
-    item.mimeType = String(row.mime_type || "application/octet-stream");
+    item.mimeType = normalizeMimeType(row.mime_type, item.name);
     item.storageKey = String(row.storage_key || "");
   }
 
@@ -619,10 +634,10 @@ export async function completeFileUpload(env: Env, id: unknown, context: ItemCon
   const createdAt = new Date();
   const confirmedTtl = ttlValue === undefined ? item.ttlMinutes : normalizeTtlMinutes(ttlValue, scope.ttlOptions);
   const expiresAt = effectiveExpiry(confirmedTtl, scope, createdAt.getTime());
-  const mimeType = normalizeMimeType(metadata.contentType || item.mimeType);
+  const mimeType = normalizeMimeType(metadata.contentType || item.mimeType, item.name);
   const now = createdAt.toISOString();
 
-  await env.DB.prepare(`
+  const published = await env.DB.prepare(`
     UPDATE drop_items
     SET
       status = 'ready',
@@ -650,7 +665,9 @@ export async function completeFileUpload(env: Env, id: unknown, context: ItemCon
     throw new HttpError(409, "upload-state-conflict", "No fue posible confirmar el archivo temporal.");
   }
 
-  await recordTransfer(env.DB, { type: "file", bytes: actualSize, spaceType: scope.spaceType });
+  if (published.meta?.changes === 1) {
+    await recordTransfer(env.DB, { type: "file", bytes: actualSize, spaceType: scope.spaceType });
+  }
   return publicItem(readyItem);
 }
 
@@ -668,7 +685,12 @@ export async function cancelFileUpload(
 
   assertScope(item, context);
 
-  if (recordFailure && item.status === "pending") {
+  const canceled = await env.DB.prepare(`
+    DELETE FROM drop_items WHERE id = ?1 AND status = 'pending'
+  `).bind(item.id).run();
+  if (canceled.meta?.changes !== 1) return;
+
+  if (recordFailure) {
     await recordUploadFailure(env.DB).catch(() => {});
   }
 
@@ -676,7 +698,6 @@ export async function cancelFileUpload(
     await deleteB2Object(env, storageKeyFor(item));
   }
 
-  await deleteDropItemRow(env, item.id);
 }
 
 export async function createItemDownloadUrl(env: Env, id: unknown, mode: string = "download", context: ItemContext = personalContext()) {
@@ -696,8 +717,8 @@ export async function createItemDownloadUrl(env: Env, id: unknown, mode: string 
     throw new HttpError(400, "preview-not-supported", "Este tipo de archivo no tiene vista previa.");
   }
 
-  if (mode === "stream" && !isAudio(item)) {
-    throw new HttpError(400, "stream-not-supported", "Este tipo de archivo no admite reproducción de audio.");
+  if (mode === "stream" && !isAudio(item) && !item.mimeType?.startsWith("video/")) {
+    throw new HttpError(400, "stream-not-supported", "Este archivo no admite reproducción multimedia.");
   }
 
   // El enlace GET comprueba la existencia al transferir; evitar HEAD aquí impide
@@ -710,9 +731,7 @@ export async function createItemDownloadUrl(env: Env, id: unknown, mode: string 
     method: "GET",
     objectName: storageKeyFor(item),
     expiresSeconds: signedTtlSeconds,
-    queryParameters: mode === "download"
-      ? { "response-content-type": "application/octet-stream" }
-      : {}
+    queryParameters: { "response-content-type": mode === "download" ? "application/octet-stream" : item.mimeType || "application/octet-stream" }
   });
 
   return {

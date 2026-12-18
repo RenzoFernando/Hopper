@@ -28,28 +28,6 @@ async function openModern(page: Page, path: string, width = 1440, height = 1000)
   });
 }
 
-async function stabilizeCapacityCounter(page: Page, selector: string, expected: string, baseline: string) {
-  const counter = page.locator(selector);
-  await expect(counter).toHaveText(expected);
-  // La capacidad es funcional: se valida primero y luego se fija el texto histórico para conservar la referencia visual.
-  await counter.evaluate((element, text) => { element.textContent = text; }, baseline);
-}
-
-
-async function stabilizeAdminHeaderForHistoricalBaseline(page: Page) {
-  const home = page.getByRole("link", { name: "Mi espacio", exact: true });
-  const logout = page.locator("#admin-logout-button");
-  await expect(home).toBeVisible();
-  await expect(logout).toBeVisible();
-
-  // Los controles nuevos se validan arriba; el screenshot conserva la referencia histórica del encabezado.
-  await home.evaluate((element) => {
-    element.setAttribute("class", "header-link");
-    element.textContent = "Mi espacio";
-  });
-  await logout.evaluate((element) => { element.remove(); });
-}
-
 async function setRecentItem(page: Page, kind: "text" | "image" | "audio") {
   await page.evaluate((itemKind) => {
     const emptyState = document.querySelector<HTMLElement>("#empty-state");
@@ -90,10 +68,10 @@ async function setRecentItem(page: Page, kind: "text" | "image" | "audio") {
             <h3 class="item-title">${data.title}</h3>
             <p class="item-preview">${data.preview}</p>
             <div class="item-meta"><span>${data.meta}</span><span>10:30 a. m.</span></div>
-            ${audioRow}
           </div>
         </div>
         <div class="item-actions">
+          ${audioRow}
           <div class="expiry-controls"><span class="expiry-countdown" aria-label="Tiempo restante">04:32</span><select class="expiry-select" aria-label="Reiniciar tiempo de expiración"><option selected>Tiempo</option><option>5 min</option><option>15 min</option><option>30 min</option><option>1 h</option><option>6 h</option><option>1 día</option><option>Indefinido</option></select></div>
           ${itemActions}
           <button type="button" class="action-button is-danger" aria-label="Eliminar" title="Eliminar">${deleteIcon}</button>
@@ -104,7 +82,6 @@ async function setRecentItem(page: Page, kind: "text" | "image" | "audio") {
 
 test("React conserva inicio móvil", async ({ page }) => {
   await openModern(page, "/", 390, 844);
-  await stabilizeCapacityCounter(page, "#room-capacity", "— / —", "— / 2");
   await expect(page).toHaveScreenshot("home-mobile.png", {
     fullPage: true,
     ...(process.platform === "win32" ? { maxDiffPixelRatio: 0.05 } : {})
@@ -113,7 +90,6 @@ test("React conserva inicio móvil", async ({ page }) => {
 
 test("React conserva inicio escritorio", async ({ page }) => {
   await openModern(page, "/", 1440, 1000);
-  await stabilizeCapacityCounter(page, "#room-capacity", "— / —", "— / 2");
   await expect(page).toHaveScreenshot("home-desktop.png", { fullPage: true });
 });
 
@@ -133,6 +109,7 @@ test("React conserva Mi espacio", async ({ page }) => {
 
 test("React conserva selección y progreso", async ({ page }) => {
   await openModern(page, "/space");
+  await page.getByRole("button", { name: "Archivos", exact: true }).click();
   await page.evaluate(() => {
     const selected = document.querySelector<HTMLElement>("#selected-files");
     if (!selected) return;
@@ -171,31 +148,38 @@ test("React conserva salas", async ({ page }) => {
   });
   await expect(page).toHaveScreenshot("room-created.png", { fullPage: true });
 
+  await page.clock.setFixedTime(new Date("2026-12-16T19:00:00Z"));
   await openModern(page, "/room/AB-1234");
   await expect(page.locator("#room-join-screen")).toBeVisible();
   await expect(page.locator("#room-code-input")).toBeVisible();
   await expect(page).toHaveScreenshot("room-entry.png", { fullPage: true });
 
-  await page.evaluate(() => {
-    const access = document.querySelector<HTMLElement>("#room-join-screen");
-    const workspace = document.querySelector<HTMLElement>("#workspace-screen");
-    const session = document.querySelector<HTMLElement>("#header-session");
-    const name = document.querySelector<HTMLElement>("#room-name");
-    const expiry = document.querySelector<HTMLElement>("#room-expiry");
-    if (access) access.hidden = true;
-    if (workspace) workspace.hidden = false;
-    if (session) session.hidden = false;
-    if (name) name.textContent = "AB-1234";
-    if (expiry) expiry.textContent = "04:32";
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization,content-type" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const room = {
+      id: "11111111-1111-4111-8111-111111111111", status: "active", version: 1,
+      createdAt: "2026-12-16T19:00:00Z", expiresAt: "2026-12-16T19:04:32Z",
+      maxBytes: 512 * 1024 ** 2, maxFileBytes: 256 * 1024 ** 2, maxItems: 25, usedBytes: 0, itemCount: 0
+    };
+    return route.fulfill({
+      status: 200, headers: cors,
+      json: path === "/api/room/items" ? { ok: true, items: [] } : { ok: true, room, token: "visual-room-token", expiresIn: 600 }
+    });
   });
+  await page.locator("#room-code-input").fill("AB-1234");
+  await page.locator("#room-form button[type=submit]").click();
+  await expect(page.getByRole("heading", { name: "Sala AB-1234" })).toBeVisible();
   await expect(page).toHaveScreenshot("room-active.png", { fullPage: true });
 });
 
 test("React conserva administración", async ({ page }) => {
   await openModern(page, "/admin", 1440, 1200);
-  await stabilizeCapacityCounter(page, "#admin-room-count", "0 / —", "0 / 2");
-  await stabilizeAdminHeaderForHistoricalBaseline(page);
-  await expect(page).toHaveScreenshot("admin.png", { fullPage: true });
+  await expect(page.getByRole("link", { name: "Transferencias" })).toBeVisible();
+  await expect(page.locator("#admin-logout-button")).toBeVisible();
+  const snapshot = process.platform === "win32" ? "admin-windows.png" : "admin.png";
+  await expect(page).toHaveScreenshot(snapshot, { fullPage: true });
 
   await page.evaluate(() => document.querySelector<HTMLDialogElement>("#change-pin-dialog")?.showModal());
   await expect(page.locator("#change-pin-current")).toBeVisible();

@@ -4,8 +4,8 @@ import {
   DEFAULT_ROOM_MAX_FILE_BYTES,
   DEFAULT_ROOM_MAX_ITEMS,
   MAX_ACTIVE_ROOMS,
+  MAX_CLEANUP_ITEMS,
   ROOM_INACTIVITY_SECONDS,
-  ROOM_LIFETIME_MINUTES,
   ROOM_SESSION_TTL_SECONDS,
   ROOM_TTL_OPTIONS
 } from "../lib/constants.ts";
@@ -21,6 +21,7 @@ import {
 import { bearerToken, HttpError, normalizeText } from "../lib/http.ts";
 import { deleteItemsForRoom } from "./items.ts";
 import type { ItemContext } from "./items.ts";
+import { getRoomLimits, readRoomLimits } from "./room-limits.ts";
 import { incrementUsage, recordCleanupFailure } from "./usage.ts";
 
 export interface Room {
@@ -30,6 +31,7 @@ export interface Room {
   createdAt: string;
   expiresAt: string;
   lastActivityAt: string;
+  inactivityMinutes: number;
   closedAt: string | null;
   maxBytes: number;
   maxFileBytes: number;
@@ -186,6 +188,7 @@ function mapRoom(row: Record<string, unknown> | null | undefined): Room | null {
     createdAt: String(row.created_at || row.createdAt || ""),
     expiresAt: String(row.expires_at || row.expiresAt || ""),
     lastActivityAt: String(row.last_activity_at || row.lastActivityAt || row.created_at || row.createdAt || ""),
+    inactivityMinutes: Number(row.inactivity_minutes || ROOM_INACTIVITY_SECONDS / 60),
     closedAt: row.closed_at || row.closedAt ? String(row.closed_at || row.closedAt) : null,
     maxBytes: Number(row.max_bytes || row.maxBytes || DEFAULT_ROOM_MAX_BYTES),
     maxFileBytes: Number(row.max_file_bytes || row.maxFileBytes || DEFAULT_ROOM_MAX_FILE_BYTES),
@@ -200,12 +203,8 @@ async function clientHash(client: ClientInfo) {
   return base64UrlEncodeBytes(digest).slice(0, 32);
 }
 
-function roomExpiryFrom(now = Date.now()): string {
-  return new Date(now + ROOM_LIFETIME_MINUTES * 60_000).toISOString();
-}
-
-function roomInactivityCutoffFrom(now = Date.now()): string {
-  return new Date(now - ROOM_INACTIVITY_SECONDS * 1000).toISOString();
+function inactivityCutoffSql(parameter: string) {
+  return `strftime('%Y-%m-%dT%H:%M:%fZ', ${parameter}, '-' || inactivity_minutes || ' minutes')`;
 }
 
 function roomIsAvailable(room: Room | null | undefined, now = Date.now()): room is Room {
@@ -219,26 +218,7 @@ function roomIsAvailable(room: Room | null | undefined, now = Date.now()): room 
   return Number.isFinite(hardExpiry)
     && Number.isFinite(lastActivity)
     && hardExpiry > now
-    && lastActivity > now - ROOM_INACTIVITY_SECONDS * 1000;
-}
-
-function configuredCappedInteger(value: unknown, maximum: number): number {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0
-    ? Math.min(Math.floor(number), maximum)
-    : maximum;
-}
-
-function configuredRoomMaxFileBytes(env: Env): number {
-  return configuredCappedInteger(env.ROOM_MAX_FILE_BYTES, DEFAULT_ROOM_MAX_FILE_BYTES);
-}
-
-function configuredRoomMaxBytes(env: Env): number {
-  return configuredCappedInteger(env.ROOM_MAX_BYTES, DEFAULT_ROOM_MAX_BYTES);
-}
-
-function configuredRoomMaxItems(env: Env): number {
-  return configuredCappedInteger(env.ROOM_MAX_ITEMS, DEFAULT_ROOM_MAX_ITEMS);
+    && lastActivity > now - room.inactivityMinutes * 60_000;
 }
 
 export async function getRoomById(db: D1Database, id: string): Promise<Room | null> {
@@ -258,9 +238,7 @@ export async function getRoomById(db: D1Database, id: string): Promise<Room | nu
 }
 
 export async function listActiveRooms(db: D1Database) {
-  const now = Date.now();
-  const nowIso = new Date(now).toISOString();
-  const inactivityCutoff = roomInactivityCutoffFrom(now);
+  const nowIso = new Date().toISOString();
   const result = await db.prepare(`
     SELECT
       r.*,
@@ -271,36 +249,35 @@ export async function listActiveRooms(db: D1Database) {
     WHERE
       r.status = 'active'
       AND r.expires_at > ?1
-      AND r.last_activity_at > ?2
+      AND r.last_activity_at > ${inactivityCutoffSql("?1")}
     GROUP BY r.id
     ORDER BY r.created_at ASC
-    LIMIT ?3
-  `).bind(nowIso, inactivityCutoff, MAX_ACTIVE_ROOMS).all<Record<string, unknown>>();
+  `).bind(nowIso).all<Record<string, unknown>>();
 
   return (result.results || []).map(mapRoom).filter((room): room is Room => room !== null);
 }
 
 export async function getRoomCapacity(db: D1Database) {
-  const now = Date.now();
-  const nowIso = new Date(now).toISOString();
-  const inactivityCutoff = roomInactivityCutoffFrom(now);
+  const nowIso = new Date().toISOString();
+  const limits = await readRoomLimits(db);
+  const maximum = limits?.maxRooms ?? MAX_ACTIVE_ROOMS;
   const row = await db.prepare(`
     SELECT COUNT(*) AS count
     FROM rooms
-    WHERE status = 'active' AND expires_at > ?1 AND last_activity_at > ?2
-  `).bind(nowIso, inactivityCutoff).first();
-  const active = Math.min(MAX_ACTIVE_ROOMS, Math.max(0, Number(row?.count || 0)));
+    WHERE status = 'active' AND expires_at > ?1 AND last_activity_at > ${inactivityCutoffSql("?1")}
+  `).bind(nowIso).first();
+  const active = Math.max(0, Number(row?.count || 0));
 
   return {
     active,
-    maximum: MAX_ACTIVE_ROOMS,
-    available: Math.max(0, MAX_ACTIVE_ROOMS - active)
+    maximum,
+    available: Math.max(0, maximum - active),
+    ...(limits ? { lifetimeMinutes: limits.lifetimeMinutes, inactivityMinutes: limits.inactivityMinutes } : {})
   };
 }
 
 export async function touchRoomActivity(env: Env, roomId: string, now = Date.now()): Promise<Room | null> {
   const nowIso = new Date(now).toISOString();
-  const inactivityCutoff = roomInactivityCutoffFrom(now);
   const updated = await env.DB.prepare(`
     UPDATE rooms
     SET last_activity_at = ?2
@@ -308,8 +285,8 @@ export async function touchRoomActivity(env: Env, roomId: string, now = Date.now
       id = ?1
       AND status = 'active'
       AND expires_at > ?2
-      AND last_activity_at > ?3
-  `).bind(String(roomId || ""), nowIso, inactivityCutoff).run();
+      AND last_activity_at > ${inactivityCutoffSql("?2")}
+  `).bind(String(roomId || ""), nowIso).run();
 
   if (Number(updated.meta?.changes || 0) !== 1) {
     return null;
@@ -321,16 +298,7 @@ export async function touchRoomActivity(env: Env, roomId: string, now = Date.now
 export async function createRoom(env: Env, _payload: unknown, client: ClientInfo) {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
-  const inactivityCutoff = roomInactivityCutoffFrom(now);
-  const countRow = await env.DB.prepare(`
-    SELECT COUNT(*) AS count
-    FROM rooms
-    WHERE status = 'active' AND expires_at > ?1 AND last_activity_at > ?2
-  `).bind(nowIso, inactivityCutoff).first<{ count: number }>();
-
-  if (Number(countRow?.count || 0) >= MAX_ACTIVE_ROOMS) {
-    throw new HttpError(409, "room-limit", "No hay salas disponibles en este momento.");
-  }
+  const limits = await getRoomLimits(env);
 
   let code = "";
   let codeHash = "";
@@ -352,36 +320,33 @@ export async function createRoom(env: Env, _payload: unknown, client: ClientInfo
   }
 
   const id = crypto.randomUUID();
-  const expiresAt = roomExpiryFrom(now);
+  const expiresAt = new Date(now + limits.lifetimeMinutes * 60_000).toISOString();
   const creatorHash = await clientHash(client);
-  const maxBytes = configuredRoomMaxBytes(env);
-  const maxFileBytes = Math.min(configuredRoomMaxFileBytes(env), maxBytes);
-  const maxItems = configuredRoomMaxItems(env);
 
   const inserted = await env.DB.prepare(`
     INSERT INTO rooms (
       id, code_hash, status, version, created_at, expires_at, last_activity_at,
-      max_bytes, max_file_bytes, max_items, created_client_hash
+      max_bytes, max_file_bytes, max_items, created_client_hash, inactivity_minutes
     )
-    SELECT ?1, ?2, 'active', 1, ?3, ?4, ?3, ?5, ?6, ?7, ?8
+    SELECT ?1, ?2, 'active', 1, ?3, ?4, ?3, ?5, ?6, ?7, ?8, ?9
     WHERE (
       SELECT COUNT(*)
       FROM rooms
       WHERE
         status = 'active'
         AND expires_at > ?3
-        AND last_activity_at > ?9
-    ) < ?10
+        AND last_activity_at > ${inactivityCutoffSql("?3")}
+    ) < COALESCE((SELECT max_rooms FROM room_limits WHERE id = 1), ?10)
   `).bind(
     id,
     codeHash,
     nowIso,
     expiresAt,
-    maxBytes,
-    maxFileBytes,
-    maxItems,
+    limits.maxBytes,
+    limits.maxFileBytes,
+    limits.maxItems,
     creatorHash,
-    inactivityCutoff,
+    limits.inactivityMinutes,
     MAX_ACTIVE_ROOMS
   ).run();
 
@@ -411,7 +376,6 @@ export async function joinRoom(env: Env, code: unknown) {
   const codeHash = await hashRoomCode(normalized, env.SESSION_SECRET);
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
-  const inactivityCutoff = roomInactivityCutoffFrom(now);
   const row = await env.DB.prepare(`
     SELECT id
     FROM rooms
@@ -419,9 +383,9 @@ export async function joinRoom(env: Env, code: unknown) {
       code_hash = ?1
       AND status = 'active'
       AND expires_at > ?2
-      AND last_activity_at > ?3
+      AND last_activity_at > ${inactivityCutoffSql("?2")}
     LIMIT 1
-  `).bind(codeHash, nowIso, inactivityCutoff).first<{ id: string }>();
+  `).bind(codeHash, nowIso).first<{ id: string }>();
 
   if (!row) {
     throw new HttpError(404, "room-not-available", "La sala no está disponible o el código no es válido.");
@@ -523,18 +487,16 @@ export async function closeRoom(env: Env, roomId: string) {
 }
 
 export async function cleanupExpiredRooms(env: Env) {
-  const now = Date.now();
-  const nowIso = new Date(now).toISOString();
-  const inactivityCutoff = roomInactivityCutoffFrom(now);
+  const nowIso = new Date().toISOString();
   const result = await env.DB.prepare(`
     SELECT id
     FROM rooms
     WHERE
       status = 'active'
-      AND (expires_at <= ?1 OR last_activity_at <= ?2)
+      AND (expires_at <= ?1 OR last_activity_at <= ${inactivityCutoffSql("?1")})
     ORDER BY expires_at ASC
-    LIMIT ?3
-  `).bind(nowIso, inactivityCutoff, MAX_ACTIVE_ROOMS).all<{ id: string }>();
+    LIMIT ?2
+  `).bind(nowIso, MAX_CLEANUP_ITEMS).all<{ id: string }>();
   let closed = 0;
   let deleted = 0;
   let failed = 0;

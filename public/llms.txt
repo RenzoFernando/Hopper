@@ -13,10 +13,10 @@
 - Transferencia de texto, código, enlaces y archivos.
 - Mi espacio protegido por PIN de cuatro dígitos.
 - Retención personal de 5, 15 o 30 minutos, 1 hora, 6 horas, 1 día o indefinida.
-- Hasta 3 salas temporales simultáneas.
-- Salas con vida máxima de 10 minutos y cierre tras 5 minutos sin actividad.
+- Tres salas temporales simultáneas por defecto.
+- Salas con vida máxima inicial de 10 minutos y cierre tras 5 minutos sin actividad.
 - Hasta 512 MB por archivo en Mi espacio.
-- Hasta 256 MB por archivo y 512 MB totales por sala.
+- Por defecto, hasta 256 MB por archivo y 512 MB totales por sala.
 - PWA y Web Share Target.
 
 ## Seguridad

@@ -15,23 +15,21 @@ function statusValue(entry: SelectedFileEntry) {
 }
 
 export function TransferQueue({ entries, onRemove, onCancel, onRetry }: { entries: SelectedFileEntry[]; onRemove: (key: string) => void; onCancel: (key: string) => void; onRetry: (key: string) => void }) {
-  const grid = entries.length > 1;
   return (
-    <div className={`selected-files ${grid ? "is-grid" : ""}`.trim()} id="selected-files" hidden={entries.length === 0} aria-label="Archivos seleccionados">
+    <div className="selected-files" id="selected-files" hidden={entries.length === 0} aria-label="Archivos seleccionados">
       {entries.map((entry) => {
         const status = statusValue(entry);
-        const compactStatus = grid && status.label === "En espera de subida" ? "En espera" : status.label;
         const active = ["subiendo", "confirmando", "preparando"].includes(entry.status);
         const error = entry.status === "error";
         const publishing = entry.status === "confirmando";
         const fileInfo = fileTypeInfo(entry.file.name, entry.file.type);
         return (
           <div className="selected-file" data-file-key={entry.key} key={entry.key} title={entry.file.name}>
-            {grid && <span className={`selected-file-icon is-${fileInfo.kind}`} aria-hidden="true"><FileKindIcon kind={fileInfo.kind} /></span>}
+            <span className={`selected-file-icon is-${fileInfo.kind}`} aria-hidden="true"><FileKindIcon kind={fileInfo.kind} /></span>
             <div className="selected-file-copy">
               <span className="selected-file-name">{entry.file.name}</span>
-              <span className="selected-file-size">{formatBytes(entry.file.size)}</span>
-              <span className={`selected-file-status selected-file-progress-label ${status.variant ? `is-${status.variant}` : ""}`.trim()}>{compactStatus}</span>
+              <span className="selected-file-size">{fileInfo.label} · {formatBytes(entry.file.size)}</span>
+              <span className={`selected-file-status selected-file-progress-label ${status.variant ? `is-${status.variant}` : ""}`.trim()}>{status.label}</span>
             </div>
             {publishing ? (
               <span className="selected-file-publishing" aria-label="Publicando archivo" />
