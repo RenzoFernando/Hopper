@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
 import { FileIcon, RulesIcon } from "../transfers/icons";
+import { DocumentLink } from "./DocumentLinks";
 
 type AppHeaderVariant = "home" | "room" | "admin" | "simple";
 
@@ -116,7 +117,7 @@ export function AppHeader({
 }
 
 function RulesLink() {
-  return <NavLink className="hopper-nav-link" to="/reglas"><RulesIcon />Reglas de uso</NavLink>;
+  return <DocumentLink className="hopper-nav-link" to="/reglas"><RulesIcon />Reglas de uso</DocumentLink>;
 }
 
 function PrivateLinks() {

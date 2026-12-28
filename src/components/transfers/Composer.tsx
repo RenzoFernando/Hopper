@@ -5,7 +5,7 @@ import { formatBytes, ttlLabel } from "../../lib/format";
 import type { SelectedFileEntry } from "../../features/transfers/types";
 import type { Room } from "../../schemas/room";
 import { TransferQueue } from "./TransferQueue";
-import { ClipboardIcon, ClockIcon, FileIcon, FolderIcon, SendIcon, TextIcon, UploadIcon } from "./icons";
+import { ClipboardIcon, FileIcon, FolderIcon, SendIcon, TextIcon, UploadIcon } from "./icons";
 
 type Props = {
   text: string;
@@ -100,7 +100,7 @@ export function Composer(props: Props) {
           <button type="button" aria-pressed={mode === "text"} onClick={() => props.onModeChange("text")} disabled={props.sending}><TextIcon />Texto</button>
           <button type="button" aria-pressed={mode === "files"} onClick={() => props.onModeChange("files")} disabled={props.sending}><FileIcon />Archivos{props.selectedFiles.length > 0 && ` (${props.selectedFiles.length})`}</button>
         </div>
-        {props.roomMode ? <span className="compose-room-ttl"><ClockIcon />Hasta {props.ttlMinutes} min</span> : <label className="ttl-field ttl-field-inline" htmlFor="ttl-select"><span>Expira en</span><select id="ttl-select" name="ttl" value={props.ttlMinutes} disabled={props.sending} onChange={(event) => props.onTtlChange(Number(event.target.value))}>{props.ttlOptions.map((minutes) => <option value={minutes} key={minutes}>{ttlLabel(minutes)}</option>)}</select></label>}
+        {!props.roomMode && <label className="ttl-field ttl-field-inline" htmlFor="ttl-select"><span>Expira en</span><select id="ttl-select" name="ttl" value={props.ttlMinutes} disabled={props.sending} onChange={(event) => props.onTtlChange(Number(event.target.value))}>{props.ttlOptions.map((minutes) => <option value={minutes} key={minutes}>{ttlLabel(minutes)}</option>)}</select></label>}
       </div>
       {props.roomLimits && <p className="room-send-limits" aria-label="Límites de envío"><span><strong>{formatBytes(props.maxFileBytes)}</strong> por archivo</span><span><strong>{formatBytes(props.roomLimits.maxBytes)}</strong> en total</span><span><strong>{props.roomLimits.maxItems}</strong> elementos entre todos</span></p>}
       {clipboardMessage && <p className="clipboard-message" role="status">{clipboardMessage}</p>}

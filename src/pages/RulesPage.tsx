@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { sessionStore } from "../api/client";
 import { roomsApi } from "../api/rooms";
 import { AppFooter } from "../components/layout/AppFooter";
 import { AppHeader } from "../components/layout/AppHeader";
-import { BackIcon, BoltIcon, ClockIcon, FileIcon, LockIcon, RulesIcon } from "../components/transfers/icons";
+import { DocumentBackLink } from "../components/layout/DocumentLinks";
+import { LegalLinks } from "../components/layout/LegalLinks";
+import { BoltIcon, ClockIcon, FileIcon, LockIcon, RulesIcon } from "../components/transfers/icons";
 import { formatBytes } from "../lib/format";
 import { ROOM_INACTIVITY_MINUTES, ROOM_TTL_MINUTES } from "../lib/retention";
 import type { Room } from "../schemas/room";
@@ -65,9 +66,12 @@ export function RulesPage() {
           <p>Cómo funcionan las salas, los envíos temporales y el acceso privado.</p>
         </header>
         <RulesContent />
-        <Link className="rules-back" to={personal ? "/space" : "/"}><BackIcon />{personal ? "Volver a Transferencias" : "Volver al inicio"}</Link>
+        <div className="document-links">
+          <DocumentBackLink />
+          <LegalLinks />
+        </div>
       </main>
     </div>
-    <AppFooter showLegal />
+    <AppFooter />
   </>;
 }

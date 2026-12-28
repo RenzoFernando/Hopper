@@ -6,7 +6,7 @@ import { sessionStore } from "../api/client";
 import { roomsApi } from "../api/rooms";
 import { PinForm } from "../components/auth/PinForm";
 import { AppFooter } from "../components/layout/AppFooter";
-import { AppHeader } from "../components/layout/AppHeader";
+import { LegalLinks } from "../components/layout/LegalLinks";
 import { RoomAccess } from "../components/rooms/RoomAccess";
 import { RoomCreatedDialog } from "../components/rooms/RoomCreatedDialog";
 import { LockIcon } from "../components/transfers/icons";
@@ -169,13 +169,18 @@ export function HomePage() {
 
   return <>
     <div className="app-shell hopper-home">
-      <AppHeader variant="home" installVisible={pwa.installVisible} updateVisible={pwa.updateVisible} onInstall={() => { void pwa.install(); }} onUpdate={pwa.update} />
       <main className="app-main" id="app-main">
         <section className="auth-screen screen" id="auth-screen" aria-labelledby="auth-title">
           <div className="home-layout">
             <div className="home-intro">
               <img className="home-mark" src="/assets/favicon.svg" alt="" width="88" height="88" />
-              <h1 id="auth-title">Pasa cosas. Rápido.</h1><p className="auth-copy">Un espacio temporal para mover texto y archivos entre dispositivos.</p>
+              <h1 id="auth-title">Pasa cosas. Rápido.</h1>
+              <p className="auth-copy">Un espacio temporal para mover texto y archivos entre dispositivos.</p>
+              <LegalLinks includeGuide />
+              {(pwa.installVisible || pwa.updateVisible) && <div className="home-app-actions">
+                {pwa.installVisible && <button className="secondary-button" id="install-button" type="button" onClick={() => { void pwa.install(); }}>Instalar Hopper</button>}
+                {pwa.updateVisible && <button className="secondary-button" id="update-button" type="button" onClick={pwa.update}>Actualizar Hopper</button>}
+              </div>}
             </div>
             <div className="home-access">
               <RoomAccess available={capacity.data?.available ?? null} maximum={capacity.data?.maximum ?? null} code={roomCode} submitting={roomSubmitting} message={roomMessage || (capacity.isError ? "No se pudo consultar la disponibilidad de las salas." : "")} messageKind={roomMessage ? roomKind : capacity.isError ? "error" : ""} onCodeChange={(value) => { setRoomCode(value); setRoomMessage(""); setRoomKind(""); }} onCreate={() => { void createRoom(); }} onJoin={() => { void joinRoom(); }} />
@@ -189,6 +194,6 @@ export function HomePage() {
       </main>
       <RoomCreatedDialog code={createdRoomCode} onClose={() => setCreatedRoomCode("")} onEnter={enterCreatedRoom} />
     </div>
-    <AppFooter showLegal />
+    <AppFooter />
   </>;
 }

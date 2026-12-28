@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { sessionStore } from "../api/client";
 import { AppFooter } from "../components/layout/AppFooter";
 import { AppHeader } from "../components/layout/AppHeader";
-import { BackIcon, LockIcon, RulesIcon } from "../components/transfers/icons";
+import { DocumentBackLink, DocumentLink } from "../components/layout/DocumentLinks";
+import { LockIcon, RulesIcon } from "../components/transfers/icons";
 
 const supportEmail = "renzofernando.md@gmail.com";
 
@@ -45,7 +45,7 @@ function PrivacyNotice() {
 function TermsOfUse() {
   return <>
     <LegalSection title="Alcance del servicio">
-      <p>Hopper es un proyecto personal con acceso público a salas temporales para transferir texto y archivos. La disponibilidad, el tamaño, la cantidad de elementos y la duración de una sala dependen de su configuración. Cada sala muestra sus límites de envío. <Link to="/reglas">Consulta las reglas de uso</Link>.</p>
+      <p>Hopper es un proyecto personal con acceso público a salas temporales para transferir texto y archivos. La disponibilidad, el tamaño, la cantidad de elementos y la duración de una sala dependen de su configuración. Cada sala muestra sus límites de envío. <DocumentLink to="/reglas">Consulta las reglas de uso</DocumentLink>.</p>
       <p>La bandeja privada y la administración se reservan para las personas autorizadas. El modo Supercarga es exclusivo de Administración y, al activarse, puede eliminar las transferencias temporales y suspender el acceso a las salas.</p>
     </LegalSection>
     <LegalSection title="Responsabilidad al compartir">
@@ -57,7 +57,7 @@ function TermsOfUse() {
       <p>Los derechos y responsabilidades irrenunciables conforme a la ley aplicable prevalecen sobre estos términos.</p>
     </LegalSection>
     <LegalSection title="Consultas y privacidad">
-      <p>Para preguntas sobre estos términos, escribe a <ContactLink />. El <Link to="/privacidad">aviso de privacidad</Link> describe el tratamiento de datos y el canal de atención.</p>
+      <p>Para preguntas sobre estos términos, escribe a <ContactLink />. El <DocumentLink to="/privacidad">aviso de privacidad</DocumentLink> describe el tratamiento de datos y el canal de atención.</p>
     </LegalSection>
   </>;
 }
@@ -74,9 +74,12 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
           <p>Versión del 17 de diciembre de 2026</p>
         </header>
         {privacy ? <PrivacyNotice /> : <TermsOfUse />}
-        <Link className="rules-back" to="/reglas"><BackIcon />Volver a las reglas de uso</Link>
+        <nav className="document-links" aria-label="Documentos relacionados">
+          <DocumentBackLink />
+          {privacy && <DocumentLink to="/terminos">Términos de uso</DocumentLink>}
+        </nav>
       </main>
     </div>
-    <AppFooter showLegal />
+    <AppFooter />
   </>;
 }

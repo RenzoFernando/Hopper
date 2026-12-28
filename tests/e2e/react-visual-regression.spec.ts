@@ -82,13 +82,15 @@ async function setRecentItem(page: Page, kind: "text" | "image" | "audio") {
 
 test("React conserva inicio móvil", async ({ page }) => {
   await openModern(page, "/", 390, 844);
+  await expect(page.locator(".site-header")).toHaveCount(0);
+  await expect(page.getByRole("contentinfo").getByRole("link")).toHaveText("Hopper");
   const logo = (await page.locator(".home-mark").boundingBox())!;
-  const header = (await page.locator(".site-header").boundingBox())!;
+  const main = (await page.locator("#app-main").boundingBox())!;
   const layout = (await page.locator(".home-layout").boundingBox())!;
   const footer = (await page.locator("footer").boundingBox())!;
   expect(logo.width).toBeGreaterThan(54);
   expect(Math.abs(logo.x + logo.width / 2 - 195)).toBeLessThan(2);
-  expect(Math.abs((layout.y - header.y - header.height) - (footer.y - layout.y - layout.height))).toBeLessThan(14);
+  expect(Math.abs((layout.y - main.y) - (footer.y - layout.y - layout.height))).toBeLessThan(14);
   await expect(page).toHaveScreenshot("home-mobile.png", {
     fullPage: true,
     maxDiffPixelRatio: 0.045
@@ -97,6 +99,9 @@ test("React conserva inicio móvil", async ({ page }) => {
 
 test("React conserva inicio escritorio", async ({ page }) => {
   await openModern(page, "/", 1440, 1000);
+  const help = page.getByRole("navigation", { name: "Ayuda e información legal" });
+  await expect(help.getByRole("link")).toHaveText(["Privacidad", "Términos de uso", "Manual de usuario"]);
+  await expect(help.getByRole("link", { name: "Manual de usuario" })).toHaveAttribute("href", "/reglas");
   expect((await page.locator(".home-mark").boundingBox())!.width).toBeGreaterThan(82);
   await expect(page).toHaveScreenshot("home-desktop.png", { fullPage: true });
 });

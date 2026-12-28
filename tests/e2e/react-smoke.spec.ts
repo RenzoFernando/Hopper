@@ -225,6 +225,8 @@ test("crear y entrar a una sala conserva el flujo legado", async ({ page }) => {
   await expect(limits).toContainText("512 MB en total");
   await expect(limits).toContainText("25 elementos entre todos");
   await expect(page.locator("#ttl-select")).toHaveCount(0);
+  await expect(page.locator("#room-expiry")).toContainText("Cierra en");
+  await expect(page.getByText("Hasta 10 min", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Archivos", exact: true }).click();
   await expect(page.getByText("256 MB por archivo", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Texto", exact: true }).click();
@@ -257,8 +259,9 @@ test("el código sigue disponible si el navegador bloquea la copia", async ({ pa
   await expect.poll(() => fallback.evaluate((element: HTMLInputElement) => element.selectionEnd)).toBe(7);
 });
 
-test("Privacidad y Términos se abren desde la aplicación y enlazan el contacto", async ({ page }) => {
+test("Privacidad, Términos y Manual regresan a la página de origen", async ({ page }) => {
   await installApiMock(page);
+  await seedPersonalSession(page);
   await page.goto("/");
   await page.getByRole("link", { name: "Privacidad", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Aviso de privacidad" })).toBeVisible();
@@ -266,6 +269,28 @@ test("Privacidad y Términos se abren desde la aplicación y enlazan el contacto
   await page.getByRole("link", { name: "Términos de uso", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Términos de uso", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Responsabilidad al compartir" })).toBeVisible();
+  await page.getByRole("link", { name: "Volver a Privacidad" }).click();
+  await expect(page).toHaveURL(/\/privacidad$/);
+  await page.reload();
+  await page.getByRole("link", { name: "Volver al inicio", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.getByRole("link", { name: "Términos de uso", exact: true }).click();
+  await page.getByRole("link", { name: "Volver al inicio", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.getByRole("link", { name: "Manual de usuario", exact: true }).click();
+  await page.getByRole("link", { name: "Volver al inicio", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto("/space");
+  await page.getByRole("link", { name: "Reglas de uso", exact: true }).click();
+  await page.getByRole("link", { name: "Volver a Transferencias", exact: true }).click();
+  await expect(page).toHaveURL(/\/space$/);
+
+  await page.goto("/privacidad");
+  await page.getByRole("link", { name: "Volver al inicio", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("Pegar inserta texto en el borrador y prepara imágenes sin publicarlas", async ({ page }) => {
